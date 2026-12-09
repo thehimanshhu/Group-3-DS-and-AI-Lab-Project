@@ -1,18 +1,46 @@
 CLAUDE.md
 
-# Milestone 3: data, runs and checkpoints stay out of git
+# Secrets: keep only the template
+.env
+.env.*
+!.env.example
+
+# Data: raw audio, processed clips and manifests stay out of git (see data/README.md).
+# Small sample clips for the app may be committed outside data/.
 data/*
 !data/README.md
-runs/
+
+# Model weights and checkpoints (released on the Hugging Face Hub)
 checkpoints/
 *.pt
+*.pth
 *.ckpt
-__pycache__/
+*.safetensors
 
-# Milestone 4: editor skills should stay out of git
+# Local runs and working files
+runs/
+temp/
 skills/
 *-plan.md
+*.log
+
+# Python, notebooks and tool caches
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.cache/
 .venv/
+venv/
 .ruff_cache/
-# Milestone 4: generated from results/*/run.json by src.collect_runs
+.pytest_cache/
+.mypy_cache/
+*.egg-info/
+
+# Gradio and OS files
+.gradio/
+flagged/
+.DS_Store
+Thumbs.db
+
+# Generated from results/*/run.json by src.collect_runs
 results/runs.csv
