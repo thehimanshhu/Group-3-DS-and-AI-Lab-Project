@@ -1,0 +1,50 @@
+# The app image needs only the code, configs and the app requirements.
+# Weights are downloaded from the Hugging Face Hub at start-up.
+
+# Version control and editor files
+.git
+.gitignore
+.github
+CLAUDE.md
+.claude/
+
+# Secrets (pass them as environment variables at run time)
+.env
+.env.*
+!.env.example
+
+# Data, local runs and working files
+data/
+runs/
+temp/
+checkpoints/
+results/
+notebooks/
+scratchpad/
+milestones/
+kaggle/
+assets/signatures/
+skills/
+*.log
+
+# Weights
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+
+# Python, notebooks and tool caches
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.cache/
+.venv/
+venv/
+.ruff_cache/
+.pytest_cache/
+.mypy_cache/
+*.egg-info/
+.gradio/
+flagged/
+.DS_Store
+Thumbs.db
