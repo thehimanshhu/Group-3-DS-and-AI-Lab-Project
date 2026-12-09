@@ -68,7 +68,7 @@ def check(audio_path):
     result["processing_seconds"] = round(time.time() - start, 2)
     result["p_fake"] = round(result["p_fake"], 6)
     colour = COLOURS[result["verdict"]]
-    text = (f"<h2 style='color:{colour};margin:0'>{result['verdict'].capitalize()}</h2>"
+    text = (f"<h2 style='color:{colour};margin:0'>{result['verdict'][0].upper() + result['verdict'][1:]}</h2>"
             f"<p><code>p_fake</code> = {result['p_fake']:.5f} · decision threshold {THRESHOLD['decision']} · "
             f"uncertain between {THRESHOLD['uncertain_low']} and {THRESHOLD['uncertain_high']} · "
             f"{result['seconds']} s of audio scored in {result['processing_seconds']} s</p>"
