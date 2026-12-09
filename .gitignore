@@ -16,3 +16,6 @@ skills/
 .ruff_cache/
 # Milestone 4: generated from results/*/run.json by src.collect_runs
 results/runs.csv
+
+# Milestone 6: local secrets
+.env
