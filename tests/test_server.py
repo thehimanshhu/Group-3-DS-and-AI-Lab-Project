@@ -45,6 +45,10 @@ class Bot:
     def download(self, file_id):
         return self.data
 
+    def send_photo(self, chat_id, png, caption):
+        self.photo = png
+        self.sent.append(caption)
+
 
 class ServerTests(unittest.TestCase):
     @classmethod
@@ -220,6 +224,68 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(bot.sent[-1], "This clip is 30.1 s long. Please upload a clip between 4 and 30 seconds.")
         self.assertEqual(server.LIMIT.today(), 0)
 
+    def test_telegram_explain_reuses_replied_audio(self):
+        bot = Bot(self.clip)
+        update = {
+            "message": {
+                "message_id": 6,
+                "chat": {"id": 1},
+                "text": "/explain",
+                "reply_to_message": {"voice": {"file_id": "original"}},
+            }
+        }
+
+        with (
+            mock.patch.object(bot, "download", return_value=self.clip) as download,
+            mock.patch.object(
+                server, "saliency",
+                side_effect=lambda model, wave, device: np.ones_like(wave),
+            ),
+        ):
+            server.handle_update(bot, update)
+
+        download.assert_called_once_with("original")
+        self.assertIn("Verdict:", bot.sent[-2])
+        self.assertIn("s of speech", bot.sent[-2])
+        self.assertEqual(
+            bot.sent[-1],
+            "Orange highlights show where the model score was most sensitive.",
+        )
+        self.assertTrue(bot.photo.startswith(b"\x89PNG\r\n\x1a\n"))
+
+    def test_telegram_explain_without_audio_shows_help(self):
+        bot = Bot()
+        server.handle_update(bot, {
+            "message": {"chat": {"id": 1}, "text": "/explain"},
+        })
+        self.assertIn("Reply /explain to the original", bot.sent[-1])
+        self.assertEqual(server.LIMIT.today(), 0)
+
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TelegramClientTests(unittest.TestCase):
+    def test_failed_call_names_the_step_and_hides_the_token(self):
+        import httpx
+
+        def refuse(request):
+            raise httpx.ConnectError("connection refused", request=request)
+
+        bot = server.Telegram("123:SECRET", client=httpx.Client(transport=httpx.MockTransport(refuse)))
+        with self.assertRaises(server.TelegramError) as caught:
+            bot.send(1, "hi")
+        self.assertIn("sendMessage: ConnectError", str(caught.exception))
+        self.assertNotIn("SECRET", str(caught.exception))
+
+    def test_download_returns_the_file(self):
+        import httpx
+
+        def reply(request):
+            if request.url.path.endswith("/getFile"):
+                return httpx.Response(200, json={"ok": True, "result": {"file_path": "voice/a.oga"}})
+            return httpx.Response(200, content=b"audio")
+
+        bot = server.Telegram("123:SECRET", client=httpx.Client(transport=httpx.MockTransport(reply)))
+        self.assertEqual(bot.download("f1"), b"audio")

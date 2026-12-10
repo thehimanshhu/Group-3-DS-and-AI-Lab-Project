@@ -39,6 +39,12 @@ The app also shows `0.00106`, the binary threshold used to report evaluation res
 
 Treat the verdict as one clue. **Fake, IndicF5 voice clone, Tamil** is a known synthetic clip that the detector labels **Likely real**. The detector can also flag real recordings. It does not identify the speaker or determine whether a call is a scam. See the app’s **About** tab for results on the test sets.
 
+## Test in Telegram
+
+Open [@DSAIGroup3VoiceBot](https://t.me/DSAIGroup3VoiceBot) or scan the QR code below.
+
+![Telegram test flow showing how to submit a 2–60 second clip, read the verdict, and view the saliency chart](images/telegram-test-flow.png)
+
 ## If a clip is rejected
 
 - **Clip too short or too long:** record again or select an excerpt between 2 and 60 seconds.

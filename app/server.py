@@ -278,26 +278,53 @@ def _first_time(update_id):
         return True
 
 
+# One client for all Bot API calls. Cloud Run has no outbound IPv6, and api.telegram.org also resolves to IPv6
+# addresses, so connections are bound to IPv4 (local_address 0.0.0.0); failed connections are retried.
+TELEGRAM_HTTP = httpx.Client(transport=httpx.HTTPTransport(local_address="0.0.0.0", retries=3),
+                             timeout=httpx.Timeout(15, read=60))
+
+
+class TelegramError(RuntimeError):
+    """A Bot API call failed; the message says which step, without the token."""
+
+
 class Telegram:
     """The three Bot API calls the webhook needs."""
 
-    def __init__(self, token):
+    def __init__(self, token, client=None):
+        self.token = token
         self.api = f"https://api.telegram.org/bot{token}"
         self.files = f"https://api.telegram.org/file/bot{token}"
+        self.client = client or TELEGRAM_HTTP
+
+    def _call(self, step, method, url, **kwargs):
+        try:
+            response = self.client.request(method, url, **kwargs)
+            response.raise_for_status()
+            return response
+        except httpx.HTTPError as exc:
+            detail = str(exc).replace(self.token, "<token>")
+            raise TelegramError(f"{step}: {type(exc).__name__}: {detail}") from None
 
     def send(self, chat_id, text, reply_to=None):
         body = {"chat_id": chat_id, "text": text}
         if reply_to:
             body["reply_parameters"] = {"message_id": reply_to, "allow_sending_without_reply": True}
-        httpx.post(f"{self.api}/sendMessage", json=body, timeout=15).raise_for_status()
+        self._call("sendMessage", "POST", f"{self.api}/sendMessage", json=body)
+
+    def send_photo(self, chat_id, png, caption):
+        self._call(
+            "sendPhoto",
+            "POST",
+            f"{self.api}/sendPhoto",
+            data={"chat_id": str(chat_id), "caption": caption},
+            files={"photo": ("saliency.png", png, "image/png")},
+        )
 
     def download(self, file_id):
-        info = httpx.get(f"{self.api}/getFile", params={"file_id": file_id}, timeout=15)
-        info.raise_for_status()
+        info = self._call("getFile", "GET", f"{self.api}/getFile", params={"file_id": file_id})
         path = info.json()["result"]["file_path"]
-        response = httpx.get(f"{self.files}/{path}", timeout=60)
-        response.raise_for_status()
-        return response.content
+        return self._call("download", "GET", f"{self.files}/{path}").content
 
 
 def _audio_of(message):
@@ -316,9 +343,17 @@ def handle_update(bot, update):
     chat = (message.get("chat") or {}).get("id")
     if chat is None:
         return
-    audio = _audio_of(message)
+    words = (message.get("text") or "").split(maxsplit=1)
+    wants_explanation = bool(words) and words[0].split("@", 1)[0] == "/explain"
+
+    audio_message = (message.get("reply_to_message") or {}) if wants_explanation else message
+    audio = _audio_of(audio_message)
+
     if audio is None:
-        bot.send(chat, HELP)
+        if wants_explanation:
+            bot.send(chat, "Reply /explain to the original voice note or audio file.")
+        else:
+            bot.send(chat, HELP)
         return
     file_id, size = audio
     if size and size > MAX_BYTES:
@@ -343,6 +378,20 @@ def handle_update(bot, update):
                    f"and {band[1]}; model {result['model']}, {result['duration_s']} s of speech)\n\n{NOT_PROOF}",
              reply_to)
 
+    if wants_explanation:
+        weights = saliency(ui.MODEL, wave, "cpu")
+        figure = ui.saliency_figure(wave, weights)
+        try:
+            with io.BytesIO() as buffer:
+                figure.savefig(buffer, format="png", dpi=120)
+                bot.send_photo(
+                    chat,
+                    buffer.getvalue(),
+                    "Orange highlights show where the model score was most sensitive.",
+                )
+        finally:
+            plt.close(figure)
+
 
 @app.post("/telegram/webhook",
           summary="Telegram Bot API updates (needs TELEGRAM_BOT_TOKEN and TELEGRAM_WEBHOOK_SECRET)")
@@ -362,7 +411,8 @@ async def telegram_webhook(request: Request):
     try:
         await run_in_threadpool(handle_update, Telegram(token), update)
     except Exception as exc:  # noqa: BLE001  (answer 200 anyway, or Telegram retries the same update)
-        log.warning("Telegram update %s failed: %s", update.get("update_id"), type(exc).__name__)
+        detail = str(exc).replace(token, "<token>")
+        log.warning("Telegram update %s failed: %s: %s", update.get("update_id"), type(exc).__name__, detail)
     return {"ok": True}
 
 
