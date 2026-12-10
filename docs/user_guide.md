@@ -2,6 +2,12 @@
 
 Open the [Deepfake Voice Detector](https://deepfake-voice-detector-360982786159.asia-south1.run.app) in a browser. You do not need an account. The first visit after the service has been idle can take about a minute.
 
+## Watch the demo
+
+A 2 minute 20 second screencast of the live app: scoring a sample clip, checking an uploaded recording, and showing its saliency plot.
+
+![Screencast of the detector app: Examples tab, Check a clip tab, and the saliency plot](../assets/screencasts/gradio_app.mp4)
+
 ## Try a sample clip
 
 1. Open **Examples**.
