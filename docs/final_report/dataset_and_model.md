@@ -2,7 +2,7 @@
 
 ## Overview
 
-A real-vs-fake speech detector for Indian languages needs speech labelled real or AI-generated, in Hindi, Tamil, Telugu and English, from many speakers and several voice generators. It also needs test data that the model has not seen in any form: new speakers, new generators, new recording conditions. No single public dataset provides this, so we combined four public datasets with one set we generated ourselves (Figure 1).
+A real-vs-fake speech detector for Indian languages needs speech labelled real or AI-generated, in Hindi, Tamil, Telugu and English, from many speakers and several voice generators. It also needs test data that the model has not seen in any form, with new speakers, new generators and new recording conditions. No single public dataset provides this, so we combined four public datasets with one set we generated ourselves (Figure 1).
 
 <div align="center">
   <img src="../../assets/infographics/Milestone-2/data_flow.png" alt="Figure 1: How the five datasets are used. Kathbath's training speakers and their IndicSynth fakes are split by speaker; Kathbath's test speakers and our generated set form the unseen-generator test; ASVspoof keeps its official protocol and In-the-Wild is a real-world test." width="800">
@@ -35,7 +35,7 @@ IndicSynth covers only two generators. To measure how the detector handles gener
 | MMS-TTS | 2,160 | 4.11 | 16 kHz | 1 per language |
 | Total | 6,480 | 11.25 | | 40 |
 
-The design choices follow from what the set must test:
+Each design choice follows from what the set must test:
 
 - Sentences come only from Kathbath's test speakers, and any sentence also used in Kathbath's other splits is removed, so no training text reaches the test set.
 - Every sentence is spoken by all three generators (720 per language), so differences between generators are not caused by different text.
@@ -110,7 +110,7 @@ Milestone 3 had noted a peak about 47 ms into real Kathbath recordings. On the f
   <em>Figure 3: Mean loudness of the first 200 ms of 600 real and 600 fake training clips, before and after the fix. Before, real clips show a sharp peak about 6 ms in; after, it is gone.</em>
 </div>
 
-In practice the click mattered little: the random 4 s crop hid it from most training crops, and the default sweep retrained on fixed data changed its validation EER by only 0.25 points. The lesson was broader. A near-perfect label marker sat in the data unnoticed through two milestones, and only a targeted check found it. Milestone 5 repeated such a check for the first second of each clip and found no remaining shortcut.
+In practice the click mattered little: the random 4 s crop hid it from most training crops, and the default sweep retrained on fixed data changed its validation EER by only 0.25 points. Still, a near-perfect label marker sat in the data unnoticed through two milestones, and only a targeted check found it. Milestone 5 repeated such a check for the first second of each clip and found no remaining shortcut.
 
 ## Hyperparameter Sweeps
 
@@ -131,7 +131,7 @@ Each sweep run changed one setting of the default config and trained on the 5,00
   <em>Figure 4: Training EER (green) and validation EER (red) against the value of each hyperparameter. The dashed line marks the value in the final config.</em>
 </div>
 
-The encoder learning rate mattered most, and freezing even the bottom 6 of 24 layers cost about 3 points: the encoder has to be fine-tuned fully. Most other differences were 0.2 to 0.9 points on a validation set where one point is about 40 clips, so each run was compared with its baseline on the same clips with a paired bootstrap, and a change counted only if its whole 95% interval showed an improvement. A head learning rate of 1e-2 and 6 s crops gave small gains that were not adopted (worse on the Indian-language part of `valid`, and about 20% slower, respectively). Attentive pooling gave a clear gain but would have changed the architecture, so it was kept as a finding for later. The encoder learning rate 3e-5 was chosen over 1e-4 because the two were equal within noise and the lower rate is gentler for final runs six times longer than the sweeps.
+The encoder learning rate mattered most, and freezing even the bottom 6 of 24 layers cost about 3 points: the encoder has to be fine-tuned fully. Most other differences were 0.2 to 0.9 points on a validation set where one point is about 40 clips, so each run was compared with its baseline on the same clips with a paired bootstrap, and a change counted only if its whole 95% interval showed an improvement. A head learning rate of 1e-2 and 6 s crops gave small gains that were not adopted (worse on the Indian-language part of `valid`, and about 20% slower, respectively). Attentive pooling gave a clear gain but would have changed the architecture, so it was left for later work. The encoder learning rate 3e-5 was chosen over 1e-4 because the two were equal within noise and the lower rate is gentler for final runs six times longer than the sweeps.
 
 ## Regularization and Augmentation
 
@@ -147,7 +147,7 @@ These runs used the click-free data and were compared with the default config on
 | Speed, pitch and reverberation | 4.58% | +3.24 | No |
 | All augmentations together | 20.70% | +19.36 | No |
 
-Dropout narrowed the gap between training and validation EER, which was widest without dropout (0.2% against 1.3%). Only the phone channel helped among the augmentations, and it matches the use case of detecting cloned voices in calls. Heavy augmentation was still improving at epoch 3, so the short sweep protocol penalised it. Removing warmup and clipping also looked better in the sweeps, probably because warmup slows the first epoch; both were kept for the longer final runs, where stability matters more.
+Dropout narrowed the gap between training and validation EER, which was widest without dropout (0.2% against 1.3%). The phone channel was the only augmentation that helped, and it matches the use case of detecting cloned voices in calls. Heavy augmentation was still improving at epoch 3, so the short sweep protocol penalised it. Removing warmup and clipping also looked better in the sweeps, probably because warmup slows the first epoch; both were kept for the longer final runs, where stability matters more.
 
 ## Final Configuration
 
@@ -159,7 +159,7 @@ The final config combines the four clear gains: encoder learning rate 3e-5, drop
 | F-02 | 43 | 4 | 2 | 0.03% | 182 min |
 | F-03 | 44 | 6 | 4 | 0.00% | 249 min |
 
-On the Milestone-4 test sample, XLS-R was 12 to 23 EER points better than the best baseline on every hard test set, and models trained without one Indian language reached 2.7 to 3.9% EER on it. The tuning, however, helped less than validation suggested. Validation EER reached 0 for the final runs and could no longer separate settings, while In-the-Wild EER for F-01 rose from 6.7% to 11.0% between epochs 3 and 5: the model kept fitting the sources it knew, and `valid`, which holds only known generators, could not show it.
+On the Milestone-4 test sample, XLS-R was 12 to 23 EER points better than the best baseline on every hard test set, and models trained without one Indian language reached 2.7 to 3.9% EER on it. However, the tuning helped less than validation suggested. Validation EER reached 0 for the final runs and could no longer separate settings, while In-the-Wild EER for F-01 rose from 6.7% to 11.0% between epochs 3 and 5: the model kept fitting the sources it knew, and `valid`, which holds only known generators, could not show it.
 
 ## Follow-up in Milestone 5: Holm Correction and Seed Spread
 
@@ -184,7 +184,7 @@ The seed mattered more than most tuning decisions (Figure 5). On the full test s
 
 ## What We Learned
 
-- Multilingual pretraining is what generalises. The baselines did well on known data but fell apart on new generators and real-world audio, where XLS-R stayed far ahead.
+- Multilingual pretraining generalised best. The baselines did well on known data but fell apart on new generators and real-world audio, where XLS-R stayed far ahead.
 - Checking the data for shortcuts is part of the method. Matching sample rate, loudness and silence across sources was planned from the start; the click was found only by a targeted check.
 - A validation set that holds only known generators saturates. It ranked settings well for conditions it resembled, poorly for new generators, and gave a decision threshold that did not transfer (analysed in the evaluation chapter).
 - Training randomness has to be measured. Several seeds per setting, and a correction for multiple comparisons, change which conclusions can be trusted.

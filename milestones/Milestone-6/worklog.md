@@ -1,4 +1,4 @@
-# Team Contribution Tracker — Milestone 6
+# Team Contribution Tracker: Milestone 6
 
 **Project:** Deepfake Voice Detection for Indian Languages
 
@@ -48,12 +48,12 @@ This document tracks the work completed and responsibilities assigned for Milest
 
 ### Contributions in Milestone 6
 
-- Independent fresh-clone verification of the team `milestone-6` branch (`49530ad`), recorded in `REPRODUCIBILITY.md`: followed the README from a clean clone, documented the setup blockers and the workarounds that worked (checking out the Milestone 6 branch, a Python 3.11.18 CPU environment, installing `requirements-app.txt` for the tests, and selecting the `python3` kernel for the threshold notebook), verified the manifest and checkpoint hashes against the Hugging Face release, checked the sample clips locally and against the live service, and compared the regenerated Milestone 5 and 6 results with the committed tables.
+- Ran the independent fresh-clone check of the team `milestone-6` branch (`49530ad`), recorded in `REPRODUCIBILITY.md`: followed the README from a clean clone, documented the setup blockers and the workarounds that worked (checking out the Milestone 6 branch, a Python 3.11.18 CPU environment, installing `requirements-app.txt` for the tests, and selecting the `python3` kernel for the threshold notebook), verified the manifest and checkpoint hashes against the Hugging Face release, checked the sample clips locally and against the live service, and compared the regenerated Milestone 5 and 6 results with the committed tables.
 - Wrote `docs/user_guide.md` with screenshots captured from the live app: trying a sample clip, checking an uploaded recording, reading the verdict bands and `p_fake`, and interpreting the saliency plot.
 - Produced the saliency comparison requested in the Milestone-5 review (Figure 3 in `Milestone-6.md`): a correct Hindi IndicF5 detection next to the missed Tamil IndicF5 fake, exported from `/api/explain?format=png`.
 - Wrote the final-report literature review (`docs/final_report/literature_review.md`) and the conclusion and future work section (`docs/final_report/conclusion.md`), condensing Milestone 1 and tracing how the project changed across milestones.
-- Added the future work and contact section to `docs/overview.md`, completing the shared limitations/future-work/retraining/contact documentation.
-- Built the bonus scam-call review application (`bonus/`): a Streamlit app that transcribes a two-speaker English call with speaker labels (AssemblyAI), rates scam risk against eight fixed indicators using transparent keyword/pattern rules plus one structured LLM call, shows timestamped evidence linked to the recording, and sends eligible diarised turns to the hosted voice detector on demand. Includes CLI scripts (`transcribe`, `analyze`, `check_apis`), example transcript/analysis/label files, local result caching, and a test suite that runs on mocked providers without credentials.
+- Added the future work and contact section to `docs/overview.md`, the last part of the shared documentation on limitations, future work, retraining and contact.
+- Built the bonus scam-call review application (`bonus/`): a Streamlit app that transcribes a two-speaker English call with speaker labels (AssemblyAI), rates scam risk against eight fixed indicators with readable keyword and pattern rules plus one structured LLM call, shows timestamped evidence linked to the recording, and sends eligible diarised turns to the hosted voice detector on demand. It includes CLI scripts (`transcribe`, `analyze`, `check_apis`), example transcript/analysis/label files, local result caching, and a test suite that runs on mocked providers without credentials.
 - Deployed the bonus app on Render as a free Python web service via the repo-root `render.yaml` Blueprint (`rootDir: bonus`, `uv sync --locked --no-dev`, Streamlit bound to `$PORT`/`0.0.0.0`), with an `APP_PASSWORD` gate so the public URL cannot spend the hosted API keys: <https://scam-call-review.onrender.com/>.
 
 ---

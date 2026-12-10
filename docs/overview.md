@@ -92,8 +92,7 @@ gcloud run deploy deepfake-voice-detector --region asia-south1 \
   --set-env-vars DAILY_REQUEST_LIMIT=300,MIN_CLIP_SECONDS=2,MAX_CLIP_SECONDS=60
 ```
 
-The clip length limits and the daily limit can be changed on the running service without a rebuild; Cloud Run
-starts a new revision with the new values:
+The clip length limits and the daily limit can be changed on the running service without a rebuild; Cloud Run starts a new revision with the new values:
 
 ```bash
 gcloud run services update deepfake-voice-detector --region asia-south1 \

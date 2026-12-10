@@ -19,7 +19,7 @@ This milestone makes the project usable and reproducible by someone new to it: a
 | Documentation | README (deployment and quick start first), `docs/overview.md`, `technical_doc.md`, `user_guide.md`, `api_doc.md`, `licenses.md`; `.env.example`; pinned requirements |
 | Reproducibility | `Makefile` and `scripts/run_pipeline.sh`; the independent fresh-clone check is documented in `REPRODUCIBILITY.md` |
 
-The detailed documentation is in [`docs/`](../../docs/); this report is a short recap of each part and the results that are new in this milestone.
+The detailed documentation is in [`docs/`](../../docs/); this report sums up each part and gives the results that are new in this milestone.
 
 ---
 
@@ -171,7 +171,7 @@ Milestone 5 reported that Platt scaling fitted on 10% of a test set brought ECE 
 | ASVspoof eval | In-the-Wild | 6.40 | 5.60 | 10.5% | 4.81% |
 | ASVspoof eval | Unseen generators | 38.28 | 22.21 | 31.3% | 0.27% |
 
-Recalibration does not transfer well. On its own source it brings ECE close to the Milestone-5 figures (1.4 and 3.7 points); on another source it removes only part of the error (unseen generators stay at 22 to 27 points). Platt scaling also learns the share of fakes of the source it is fitted on (30% for In-the-Wild, 90% for ASVspoof), which moves the decision on the other source. For F-02 and F-03, the mapping fitted on ASVspoof makes In-the-Wild worse (ECE 13.0 → 33.0 and 15.3 → 22.0). The Milestone-5 statement that 10% labelled data fixes the problem therefore holds only for data from the same source as the target.
+Recalibration does not transfer well. On its own source it brings ECE close to the Milestone-5 figures (1.4 and 3.7 points); on another source it removes only part of the error (unseen generators stay at 22 to 27 points). Platt scaling also learns the share of fakes of the source it is fitted on (30% for In-the-Wild, 90% for ASVspoof), which moves the decision on the other source. For F-02 and F-03, the mapping fitted on ASVspoof makes In-the-Wild worse (ECE from 13.0 to 33.0 and from 15.3 to 22.0). The Milestone-5 statement that 10% labelled data fixes the problem therefore holds only for data from the same source as the target.
 
 ### 7.4 Deployment Threshold
 
@@ -231,7 +231,7 @@ The plan was a Gradio Space on the free Hugging Face CPU tier. Creating it was r
 | Bonus app | The two-speaker scam-call review app (`bonus/`) runs as a separate free Render web service at <https://scam-call-review.onrender.com/> (`render.yaml`). It asks for a password before accepting an upload, because each call uses paid transcription and LLM APIs; the password and keys are set in Render, not in the repository, and reviewers receive the password with the submission |
 | Telegram | Live as [@DSAIGroup3VoiceBot](https://t.me/DSAIGroup3VoiceBot): the bot token and webhook secret are set on the service and the webhook is registered with `setWebhook`; tested with a mocked Bot API and end to end with voice notes. Bot API calls use IPv4 with retries, because Cloud Run has no outbound IPv6 ([`docs/api_doc.md`](../../docs/api_doc.md)) |
 
-Two problems came up during the deployment. The first container went over the 4 GiB memory limit while loading the checkpoint (4,182 MiB used): the checkpoint was read into memory and then copied into the model. Loading it with memory mapping (`torch.load(mmap=True)` and `load_state_dict(assign=True)` in `src/model.py`) lowers the peak while loading from 2.9 GB to 1.7 GB with the same scores. Second, the first forward pass of a new container took 23 s against 6 to 8 s afterwards, so the server now scores 4 s of noise once at startup. Cloud Run also answers `/healthz` itself, so the health check is `/health`.
+The deployment ran into two problems. First, the container went over the 4 GiB memory limit while loading the checkpoint (4,182 MiB used): the checkpoint was read into memory and then copied into the model. Loading it with memory mapping (`torch.load(mmap=True)` and `load_state_dict(assign=True)` in `src/model.py`) lowers the peak while loading from 2.9 GB to 1.7 GB with the same scores. Second, the first forward pass of a new container took 23 s against 6 to 8 s afterwards, so the server now scores 4 s of noise once at startup. Cloud Run also answers `/healthz` itself, so the health check is `/health`.
 
 ### 8.3 Timings
 

@@ -2,7 +2,7 @@
 
 A Streamlit app for reviewing two-person English phone calls. It shows a speaker-labelled transcript, a scam-risk rating with timestamped evidence, and on-demand AI voice detection.
 
-**Live app:** <https://scam-call-review.onrender.com/> (password-gated; on the free Render plan the first load after idle can take about a minute to wake).
+Live app: <https://scam-call-review.onrender.com/> (password-gated; on the free Render plan the first load after idle can take about a minute to wake).
 
 ## Demo video
 

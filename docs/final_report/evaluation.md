@@ -16,11 +16,11 @@ The five test sets were fixed in Milestone 4 and used unchanged. Together they h
 | In-the-Wild | Real-world English recordings of 54 public figures (Müller et al., 2022) | 18,822 | 11,244 | 30,066 |
 | ASVspoof eval | ASVspoof 2019 LA attacks A07 to A19, none seen in training (Wang et al., 2020) | 6,925 | 60,665 | 67,590 |
 
-Each test set answers one question from Milestone 1. All leakage checks on the full sets are 0. Every clip went through the same preprocessing as the training data. Each clip is scored as the mean `p_fake` over 4 s windows taken every 2 s.
+Each test set answers one question from Milestone 1. All leakage checks on the full sets are 0, and every clip went through the same preprocessing as the training data. Each clip is scored as the mean `p_fake` over 4 s windows taken every 2 s.
 
 ## Metrics
 
-EER is the headline metric. It is the error rate at the threshold where the share of fakes accepted equals the share of real clips rejected. It needs no chosen threshold, it is not distorted by the class imbalance of In-the-Wild and ASVspoof, and it is the standard measure in anti-spoofing work, so our results can be compared with published ones. ROC AUC and PR AUC describe how well the scores rank fakes above real clips. Accuracy, precision, recall and F1 describe what a deployed detector does at one fixed threshold; Milestone 5 used each model's EER threshold on `valid`. Missed fakes at 1% and 5% false alarms describe operating points a service would use. ECE measures whether `p_fake` can be read as a probability. Differences between models were tested with paired bootstrap intervals over clips.
+EER is the main metric: the error rate at the threshold where the share of fakes accepted equals the share of real clips rejected. It needs no chosen threshold, it is not distorted by the class imbalance of In-the-Wild and ASVspoof, and it is the standard measure in anti-spoofing work, so our results can be compared with published ones. ROC AUC and PR AUC describe how well the scores rank fakes above real clips. Accuracy, precision, recall and F1 describe what a deployed detector does at one fixed threshold; Milestone 5 used each model's EER threshold on `valid`. Missed fakes at 1% and 5% false alarms describe operating points a service would use. ECE measures whether `p_fake` can be read as a probability. Differences between models were tested with paired bootstrap intervals over clips.
 
 ## Results Across Models
 
@@ -43,9 +43,9 @@ EER in %, with 95% bootstrap intervals over clips. ROC AUC of F-01 is 0.972 on u
   <em>Figure 1: ROC (top) and DET (bottom) curves of all six models on each full test set. The DET axes are normal deviates, so differences at low error rates are visible.</em>
 </div>
 
-XLS-R is 12 to 77 points of EER ahead of the two baselines on every hard test set. In-domain, where every model sees generators it was trained on, the gap is small: LFCC-LCNN reaches 1.23%. The baselines learn the sources they are trained on and fail outside them. LFCC-LCNN is inverted on In-the-Wild (ROC AUC 0.131): its features separate the training sources in a direction that is reversed on real-world recordings. The full-set EERs are within about one point of the Milestone-4 sample for every model, so the Milestone-4 conclusions hold.
+XLS-R is 12 to 77 EER points ahead of the two baselines on every hard test set. In-domain, where every model sees generators it was trained on, the gap is small: LFCC-LCNN reaches 1.23%. The baselines learn the sources they are trained on and fail outside them; LFCC-LCNN is inverted on In-the-Wild (ROC AUC 0.131): its features separate the training sources in a direction that is reversed on real-world recordings. The full-set EERs are within about one point of the Milestone-4 sample for every model, so the Milestone-4 conclusions hold.
 
-Models trained without one Indian language reached 3.60% (Hindi), 3.64% (Tamil) and 5.64% (Telugu) EER on that language, close to the 3.75 to 4.77% of the default model that saw all three. XLS-R's multilingual pretraining carries over between these languages.
+Models trained without one Indian language reached 3.60% (Hindi), 3.64% (Tamil) and 5.64% (Telugu) EER on that language, close to the 3.75 to 4.77% of the default model that saw all three, so XLS-R's multilingual pretraining carries over between these languages.
 
 ## Seeds and Configurations
 
@@ -53,7 +53,7 @@ The three final seeds share one config, yet their EER on ASVspoof ranges from 5.
 
 ## The Threshold Does Not Transfer
 
-The main finding of Milestone 5 is a gap between ranking and deciding. At its `valid` threshold (`p_fake` at least 0.994), F-01 misses 66.8% of unseen-generator fakes, 24.5% of In-the-Wild fakes and 18.8% of ASVspoof fakes, while it flags at most 0.5% of real clips. Its ROC AUC on the same clips is 0.97 to 0.98.
+The main finding of Milestone 5 is that the models rank well but decide poorly. At its `valid` threshold (`p_fake` at least 0.994), F-01 misses 66.8% of unseen-generator fakes, 24.5% of In-the-Wild fakes and 18.8% of ASVspoof fakes, while it flags at most 0.5% of real clips. Its ROC AUC on the same clips is 0.97 to 0.98.
 
 <div align="center">
   <img src="../../assets/infographics/Milestone-5/score_distributions.png" alt="Figure 2: F-01 score distributions per test set, with the valid threshold and each test set's own EER threshold." width="800">
@@ -61,13 +61,13 @@ The main finding of Milestone 5 is a gap between ranking and deciding. At its `v
   <em>Figure 2: F-01 score distributions per test set (log scale), with the `valid` threshold (dashed) and each test set's own EER threshold (dotted).</em>
 </div>
 
-`valid` holds only generators seen in training, and the model separates them almost perfectly, so the EER point on `valid` sits at the very top of the score range. Fakes from new generators score lower: mostly still above the real clips, which keeps the AUC high, but below 0.994. Set on the test data to flag 5% of real clips, F-01 misses only 8.2% of unseen-generator fakes, 8.1% of In-the-Wild fakes and 5.7% of ASVspoof fakes. The models rank new fakes well; the errors come from where the threshold sits.
+`valid` holds only generators seen in training, and the model separates them almost perfectly, so the EER point on `valid` sits at the very top of the score range. Fakes from new generators score lower: mostly still above the real clips, which keeps the AUC high, but below 0.994. Set on the test data to flag 5% of real clips, F-01 misses only 8.2% of unseen-generator fakes, 8.1% of In-the-Wild fakes and 5.7% of ASVspoof fakes. The models rank new fakes well, and the errors come from where the threshold sits.
 
-This also means the threshold-dependent metrics in Milestone 5 cannot be compared across models. Each model's `valid` threshold falls somewhere in a wide empty gap between real and fake scores: 0.994 for F-01, 0.959 for F-03, but 0.018 for F-02. F-01's F1 on unseen generators (0.50) is lower than AASIST-L's (0.76) although AASIST-L ranks much worse, only because AASIST-L's threshold happens to sit in a better place. These metrics describe one model at one operating point. Milestone 6 revisits how the threshold is chosen.
+This also means the threshold-dependent metrics in Milestone 5 cannot be compared across models. Each model's `valid` threshold falls somewhere in a wide empty gap between real and fake scores: 0.994 for F-01, 0.959 for F-03, but 0.018 for F-02. F-01's F1 on unseen generators (0.50) is lower than AASIST-L's (0.76) although AASIST-L ranks much worse, only because AASIST-L's threshold happens to sit in a better place. These metrics describe one model at one operating point.
 
 ## Calibration
 
-`p_fake` is not a usable confidence on new data. F-01's expected calibration error on unseen generators is 37.8 points. Platt scaling fitted on `valid` makes it worse (43.8), and temperature scaling on `valid` (Guo et al., 2017) leaves it unchanged (37.6), because `valid` is separated almost perfectly and the fit only sharpens the scores. Platt scaling fitted on 10% of the target test set cuts the error to 2.9 points and raises accuracy on unseen generators from 49.8% to 92.9%. A small labelled sample from the target data fixes most of the decision problem; `valid` is no substitute.
+`p_fake` is not a usable confidence on new data. F-01's expected calibration error on unseen generators is 37.8 points. Platt scaling fitted on `valid` makes it worse (43.8), and temperature scaling on `valid` (Guo et al., 2017) leaves it unchanged (37.6), because `valid` is separated almost perfectly and the fit only sharpens the scores. Platt scaling fitted on 10% of the target test set cuts the error to 2.9 points and raises accuracy on unseen generators from 49.8% to 92.9%. A small labelled sample from the target data therefore fixes most of the decision problem, and `valid` cannot replace it.
 
 <div align="center">
   <img src="../../assets/infographics/Milestone-5/reliability.png" alt="Figure 3: F-01 reliability diagrams per test set, raw and after Platt scaling on 10% of the target test set." width="800">
@@ -85,11 +85,11 @@ This also means the threshold-dependent metrics in Milestone 5 cannot be compare
 | Short clips | On In-the-Wild, F-01's EER is 15.0% for clips of 1 to 2 s, 9.0% for 2 to 3 s and about 3% for 4 to 10 s |
 | Old archival recordings in In-the-Wild | Per-speaker EER has a median of 3.6% and ranges from 0.0% to 18.0%; the worst speakers are mostly heard in noisy, band-limited archival audio. Speaker and recording condition cannot be separated |
 
-IndicF5 clones a real speaker from a reference recording, which is the threat the project is about, and it stays the weak point from Milestone 3 to Milestone 5. A listening review of six confident mistakes found no common location in their saliency maps; the audible cues noted (synthetic-sounding segments, robotic prosody, room reverberation) are one listener's hypotheses, not a perceptual study.
+IndicF5 clones a real speaker from a reference recording, the threat this project targets, and it was the weak point from Milestone 3 to Milestone 5. A listening review of six confident mistakes found no common location in their saliency maps; the audible cues noted (synthetic-sounding segments, robotic prosody, room reverberation) are one listener's hypotheses, not a perceptual study.
 
 ## Onset Check
 
-Milestone 4's saliency view showed the model reacting to the first second of a real clip, and the start of a clip had already given the label away once (the click). All three final seeds were rescored with the first second cut. Real-clip scores barely moved (mean change at most 0.007), and on the Indian-language sets at most 0.2% of decisions changed. Where EER rose, it was on short English clips, where one second is a large share of the speech, and mainly because fake clips lost evidence. No onset shortcut remains.
+Milestone 4's saliency view showed the model reacting to the first second of a real clip, and the start of a clip had already given the label away once (the click). All three final seeds were rescored with the first second cut. Real-clip scores barely moved (mean change at most 0.007), and on the Indian-language sets at most 0.2% of decisions changed. Where EER rose, it was on short English clips, where one second is a large share of the speech, and mainly because fake clips lost evidence, so no onset shortcut remains.
 
 ## What the Evaluation Shows
 
@@ -103,7 +103,7 @@ Milestone 4's saliency view showed the model reacting to the first second of a r
 
 The ASVspoof target of 2% came from published systems trained on the full ASVspoof training set (Tak et al., 2022). Our model saw 5,160 ASVspoof training clips among about 29,000 mostly Indian-language clips, and none of the 13 evaluation attacks.
 
-The limitations follow from the data. The validation set holds only known generators, so thresholds, calibration and setting choices do not transfer to new ones. Only the final config was trained with several seeds. The sweeps were scored on a test sample of about 1,000 clips per set, so their test differences show direction, not exact values. Audio is evaluated after loudness normalisation, so original loudness and noise cannot be studied. And the model judges only real against fake: a score is not proof that a recording is fake.
+Most limitations come from the data. The validation set holds only known generators, so thresholds, calibration and setting choices do not transfer to new ones. Only the final config was trained with several seeds. The sweeps were scored on a test sample of about 1,000 clips per set, so their test differences show direction, not exact values. Audio is evaluated after loudness normalisation, so original loudness and noise cannot be studied. The model also judges only real against fake, and a score is not proof that a recording is fake.
 
 The fixed-threshold results above depend on how the threshold is chosen. Because `valid` contains only known generators, its threshold is not a good operating point for new sources. Milestone 6 revisits how the threshold is chosen.
 

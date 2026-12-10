@@ -16,7 +16,7 @@ A 2 minute 20 second screencast of the live app: scoring a sample clip, checking
 
 ![Examples tab showing the Hindi IndicF5 sample and its Likely AI-generated verdict](images/detector-example.png)
 
-The [sample list](../app/examples/README.md) gives each clip’s source, true label, and expected verdict.
+The [sample list](../app/examples/README.md) gives each clip's source, true label, and expected verdict.
 
 ## Check a recording
 
@@ -29,11 +29,11 @@ To reproduce this result, upload the [Hindi IndicF5 sample](../app/examples/fake
 
 ![Check a clip tab showing the uploaded recording, its verdict, and a waveform with orange saliency peaks](images/detector-saliency.png)
 
-The grey line is the waveform after the app trims and prepares the audio. The orange peaks show where the model’s score is most sensitive to changes in the audio. A peak does not show that part of the recording is fake.
+The grey line is the waveform after the app trims and prepares the audio. The orange peaks show where the model's score is most sensitive to changes in the audio. A peak does not show that part of the recording is fake.
 
 ## Read the verdict
 
-`p_fake` is the model’s score for AI-generated speech, on a scale from 0 to 1. A larger score means the model found more evidence of AI generation. The app uses these bands:
+`p_fake` is the model's score for AI-generated speech, on a scale from 0 to 1. A larger score means the model found more evidence of AI generation. The app uses these bands:
 
 | Verdict | `p_fake` |
 | --- | --- |
@@ -43,13 +43,13 @@ The grey line is the waveform after the app trims and prepares the audio. The or
 
 The app also shows `0.00106`, the binary threshold used to report evaluation results. It sits inside the uncertain band, so a clip can cross that threshold and still display **Uncertain**.
 
-Treat the verdict as one clue. **Fake, IndicF5 voice clone, Tamil** is a known synthetic clip that the detector labels **Likely real**. The detector can also flag real recordings. It does not identify the speaker or determine whether a call is a scam. See the app’s **About** tab for results on the test sets.
+Treat the verdict as one clue. **Fake, IndicF5 voice clone, Tamil** is a known synthetic clip that the detector labels **Likely real**. The detector can also flag real recordings. It does not identify the speaker or determine whether a call is a scam. See the app's **About** tab for results on the test sets.
 
 ## Test in Telegram
 
 Open [@DSAIGroup3VoiceBot](https://t.me/DSAIGroup3VoiceBot) or scan the QR code below.
 
-![Telegram test flow showing how to submit a 2–60 second clip, read the verdict, and view the saliency chart](images/telegram-test-flow.png)
+![Telegram test flow showing how to submit a 2 to 60 second clip, read the verdict, and view the saliency chart](images/telegram-test-flow.png)
 
 ## If a clip is rejected
 

@@ -410,7 +410,7 @@ Threshold-free metrics on the full test sets. These compare models fairly:
 | A-01 | In-the-Wild | 83.62 [83.20, 84.06] | 0.131 | 0.301 |
 | A-01 | ASVspoof eval | 29.34 [28.91, 29.73] | 0.783 | 0.973 |
 
-Threshold-dependent metrics, from `results/milestone6_threshold_dependent_metrics.csv`. **They depend on each model's own threshold; not comparable across models.** Each threshold is the EER point of that model on `valid`. Because `valid` holds only known generators and the XLS-R models separate it almost perfectly, the point can fall anywhere in a wide empty gap between real and fake scores (0.994 for F-01, 0.018 for F-02), so a model can look better here only because its threshold happens to sit in a better place.
+Threshold-dependent metrics, from `results/milestone6_threshold_dependent_metrics.csv`. **They depend on each model's own threshold, so they are not comparable across models.** Each threshold is the EER point of that model on `valid`. Because `valid` holds only known generators and the XLS-R models separate it almost perfectly, the point can fall anywhere in a wide empty gap between real and fake scores (0.994 for F-01, 0.018 for F-02), so a model can look better here only because its threshold happens to sit in a better place.
 
 | Model | Test set | `valid` threshold | Accuracy | Precision | Recall | F1 |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |

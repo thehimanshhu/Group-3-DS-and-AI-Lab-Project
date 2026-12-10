@@ -45,7 +45,7 @@ The system takes a short speech clip (uploaded, recorded or forwarded), predicts
 
 ### 1.2 Motivation and Stakeholders
 
-Voice-cloning fraud is the motivation: in a suspicious call or voice note, knowing that the voice is synthetic is useful evidence. The research motivation is the generalisation gap reported in the literature (Section 2): detectors that are near-perfect on their own benchmark lose much of their accuracy on new generators, real-world recordings and new languages. A detector for Indian users is only useful if that gap is measured on the conditions it will meet.
+The practical motivation is voice-cloning fraud: in a suspicious call or voice note, knowing that the voice is synthetic is useful evidence. The research motivation is the generalisation gap reported in the literature (Section 2): detectors that are near-perfect on their own benchmark lose much of their accuracy on new generators, real-world recordings and new languages. A detector for Indian users is only useful if that gap is measured on the conditions it will meet.
 
 _Table 1: Stakeholders and how cloned voices affect them._
 
@@ -242,7 +242,7 @@ _Table 10: The five test sets._
 | `test_itw` | In-the-Wild, real-world English | 30,066 |
 | `test_asvspoof` | ASVspoof 2019 LA eval, attacks A07 to A19, none seen in training | 67,590 |
 
-ASVspoof keeps its official partitions (train, dev, eval) and In-the-Wild is used only for testing. The training split has 28,953 clips and `valid` 3,952. A fixed, stratified 5,000-clip part of `train` serves as the tuning subset for hyperparameter sweeps. The leakage checks on the final manifest are all 0: no speaker in two splits (FreeVC24 source speakers included), no duplicate clip by SHA-1 of the processed audio, no ASVspoof speaker in two partitions, and no unseen-generator sentence in `train`.
+ASVspoof keeps its official partitions (train, dev, eval) and In-the-Wild is used only for testing. The training split has 28,953 clips and `valid` 3,952. A fixed, stratified 5,000-clip part of `train` is the tuning subset for hyperparameter sweeps. The leakage checks on the final manifest are all 0: no speaker in two splits (FreeVC24 source speakers included), no duplicate clip by SHA-1 of the processed audio, no ASVspoof speaker in two partitions, and no unseen-generator sentence in `train`.
 
 ### 3.5 Preprocessing
 
@@ -298,7 +298,7 @@ Milestone 3 had noted a peak about 47 ms into real Kathbath recordings. On the f
   <em>Figure 3: Mean loudness of the first 200 ms of 600 real and 600 fake training clips, before and after the fix. Before, real clips show a sharp peak about 6 ms in; after, it is gone.</em>
 </div>
 
-In practice the click mattered little: the random 4 s crop hid it from most training crops, and the default sweep retrained on fixed data changed its validation EER by only 0.25 points. The lesson was broader. A near-perfect label marker sat in the data unnoticed through two milestones, and only a targeted check found it. Milestone 5 repeated such a check for the first second of each clip and found no remaining shortcut (Section 5.9).
+In practice the click mattered little: the random 4 s crop hid it from most training crops, and the default sweep retrained on fixed data changed its validation EER by only 0.25 points. The broader lesson is that a near-perfect label marker sat in the data unnoticed through two milestones, and only a targeted check found it. Milestone 5 repeated such a check for the first second of each clip and found no remaining shortcut (Section 5.9).
 
 ### 4.4 Hyperparameter Sweeps
 
@@ -380,7 +380,7 @@ The seed mattered more than most tuning decisions (Figure 5). On the full test s
 
 ### 4.8 What We Learned
 
-- Multilingual pretraining is what generalises. The baselines did well on known data but fell apart on new generators and real-world audio, where XLS-R stayed far ahead.
+- Multilingual pretraining generalises. The baselines did well on known data but fell apart on new generators and real-world audio, where XLS-R stayed far ahead.
 - Checking the data for shortcuts is part of the method. Matching sample rate, loudness and silence across sources was planned from the start; the click was found only by a targeted check.
 - A validation set that holds only known generators saturates. It ranked settings well for conditions it resembled, poorly for new generators, and gave a decision threshold that did not transfer (Section 5.6).
 - Training randomness has to be measured. Several seeds per setting, and a correction for multiple comparisons, change which conclusions can be trusted.
@@ -444,7 +444,7 @@ The three final seeds share one config, yet their EER on ASVspoof ranges from 5.
 
 ### 5.6 The Threshold Does Not Transfer
 
-The main finding of Milestone 5 is a gap between ranking and deciding. At its `valid` threshold (`p_fake` at least 0.994), F-01 misses 66.8% of unseen-generator fakes, 24.5% of In-the-Wild fakes and 18.8% of ASVspoof fakes, while it flags at most 0.5% of real clips. Its ROC AUC on the same clips is 0.97 to 0.98.
+The main finding of Milestone 5 is that the models rank clips well but decide poorly. At its `valid` threshold (`p_fake` at least 0.994), F-01 misses 66.8% of unseen-generator fakes, 24.5% of In-the-Wild fakes and 18.8% of ASVspoof fakes, while it flags at most 0.5% of real clips. Its ROC AUC on the same clips is 0.97 to 0.98.
 
 <div align="center">
   <img src="../../assets/infographics/Milestone-5/score_distributions.png" alt="Figure 7: F-01 score distributions per test set, with the valid threshold and each test set's own EER threshold." width="800">
@@ -458,7 +458,7 @@ This also means the threshold-dependent metrics of Milestone 5 cannot be compare
 
 ### 5.7 Calibration
 
-`p_fake` is not a usable confidence on new data. F-01's expected calibration error on unseen generators is 37.8 points. Platt scaling fitted on `valid` makes it worse (43.8), and temperature scaling on `valid` (Guo et al., 2017) leaves it unchanged (37.6), because `valid` is separated almost perfectly and the fit only sharpens the scores. Platt scaling fitted on 10% of the target test set cuts the error to 2.9 points and raises accuracy on unseen generators from 49.8% to 92.9% (Figure 8). A small labelled sample from the target data fixes most of the decision problem; `valid` is no substitute. Section 5.11 tests whether such a fit carries over to another source.
+`p_fake` is not a usable confidence on new data. F-01's expected calibration error on unseen generators is 37.8 points. Platt scaling fitted on `valid` makes it worse (43.8), and temperature scaling on `valid` (Guo et al., 2017) leaves it unchanged (37.6), because `valid` is separated almost perfectly and the fit only sharpens the scores. Platt scaling fitted on 10% of the target test set cuts the error to 2.9 points and raises accuracy on unseen generators from 49.8% to 92.9% (Figure 8). A small labelled sample from the target data fixes most of the decision problem, and a fit on `valid` does not. Section 5.11 tests whether such a fit carries over to another source.
 
 <div align="center">
   <img src="../../assets/infographics/Milestone-5/reliability.png" alt="Figure 8: F-01 reliability diagrams per test set, raw and after Platt scaling on 10% of the target test set." width="800">
@@ -571,7 +571,7 @@ Recalibration transfers only within the same source. On its own source it brings
 
 #### What Changed
 
-The model was never retrained: the ROC AUC on the hard sets stays 0.97 to 0.98. What changed is that the operating point is now chosen on data closer to the conditions it will meet and measured on speakers it was not chosen on. Figure 10 shows why the numbers are so small: both real clips and many new fakes score close to 0, so the useful threshold sits far below 0.5. The deployed verdict bands built on this threshold are described in Section 6.3.
+The model was never retrained: the ROC AUC on the hard sets stays 0.97 to 0.98. Only the operating point changed: it is now chosen on data closer to the conditions it will meet and measured on speakers it was not chosen on. Figure 10 shows why the numbers are so small: both real clips and many new fakes score close to 0, so the useful threshold sits far below 0.5. The deployed verdict bands built on this threshold are described in Section 6.3.
 
 <div align="center">
   <img src="../../assets/infographics/Milestone-6/heldout_scores.png" alt="Figure 10: F-01 score distributions on the held-out halves (logit scale), with the deployment threshold, the uncertain band and the old valid threshold." width="800">
@@ -781,7 +781,7 @@ _Table 31: Results against the Milestone-1 targets._
 
 The ranking results are the strong part of the project: XLS-R fine-tuning beat both baselines on every test set, and it held up on Indian-language speech from new speakers, on phone-quality audio and on languages left out of training. The two missed targets have different causes. The ASVspoof target came from published systems trained on the full ASVspoof training partition; our model saw 5,160 ASVspoof training clips among about 29,000 mostly Indian-language clips, and none of the 13 evaluation attacks, two of which (A10 and A11) dominate its ASVspoof error. The speed target is a property of a 315M-parameter model running in fp32 on a small CPU: a 10 s clip takes about ten seconds on two threads, and int8 quantisation, which halves the time, moves borderline scores enough that we kept fp32.
 
-Milestone 6 added the decision the EER tables cannot show. At the original `valid` threshold of 0.994, F-01 missed 71.3% of unseen-generator fakes, 32.0% of In-the-Wild fakes and 18.9% of ASVspoof fakes on the held-out speaker halves, while flagging almost no real clips. At the deployment threshold, a `p_fake` of 0.00106 chosen at a 5% false-alarm rate on speaker-split development data, the same clips miss 31.8%, 10.7% and 3.8% of fakes, at false-alarm rates of 0.18%, 4.51% and 11.71%. The model ranked new fakes well all along (ROC AUC 0.97 to 0.98 on the hard sets); what changed was measuring the operating point on speakers the threshold had not seen.
+Milestone 6 measured what the EER tables cannot show: the decisions at a fixed threshold. At the original `valid` threshold of 0.994, F-01 missed 71.3% of unseen-generator fakes, 32.0% of In-the-Wild fakes and 18.9% of ASVspoof fakes on the held-out speaker halves, while flagging almost no real clips. At the deployment threshold, a `p_fake` of 0.00106 chosen at a 5% false-alarm rate on speaker-split development data, the same clips miss 31.8%, 10.7% and 3.8% of fakes, at false-alarm rates of 0.18%, 4.51% and 11.71%. The model ranked new fakes well all along (ROC AUC 0.97 to 0.98 on the hard sets); what changed was measuring the operating point on speakers the threshold had not seen.
 
 ### 7.3 How the Project Changed, and Why
 
@@ -795,7 +795,7 @@ A score is not proof that a recording is fake, and a low score is not proof that
 
 ### 7.5 Future Work
 
-The most valuable next step is better threshold-selection data: development speech from more generators and more English sources, so that a fixed-false-alarm threshold does not have to be extrapolated from three sources. Training on fakes from more voice-cloning generators would address the IndicF5 weakness directly. A smaller or distilled encoder would address the missed speed target and make CPU deployment cheaper, provided its ranking quality on unseen generators is measured the same way. Hosting on a paid or GPU tier would remove the cold-start wait and the daily request limit. The bonus app is a first English prototype of the two-speaker call analysis discussed since Milestone 1; extending it to Indian languages and measuring it on labelled calls remains open, as does testing the detector on more Indian languages. Each of these steps should keep the discipline the later milestones imposed: choose thresholds and report errors on speakers, generators and conditions the choice did not see.
+The most useful next step is better threshold-selection data: development speech from more generators and more English sources, so that a fixed-false-alarm threshold does not have to be extrapolated from three sources. Training on fakes from more voice-cloning generators would address the IndicF5 weakness directly. A smaller or distilled encoder would address the missed speed target and make CPU deployment cheaper, provided its ranking quality on unseen generators is measured the same way. Hosting on a paid or GPU tier would remove the cold-start wait and the daily request limit. The bonus app is a first English prototype of the two-speaker call analysis discussed since Milestone 1; extending it to Indian languages and measuring it on labelled calls remains open, as does testing the detector on more Indian languages. Each of these steps should follow the practice of the later milestones: choose thresholds and report errors on speakers, generators and conditions the choice did not see.
 
 ## 8. References
 

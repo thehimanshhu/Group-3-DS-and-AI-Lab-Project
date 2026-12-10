@@ -91,7 +91,7 @@ Every error is JSON with an `error` code and a readable `message`.
 | 422 | (FastAPI validation) | No `file` field in the form |
 | 429 | `daily_limit_reached` | The container has scored `DAILY_REQUEST_LIMIT` clips today (UTC); the response adds `limit` |
 
-A 2.3 s clip and a 35 s clip, as returned by the service:
+A 1.4 s clip and a 65 s clip, as returned by the service:
 
 ```json
 {"error": "clip_too_short", "message": "This clip is 1.4 s long. Please upload a clip between 2 and 60 seconds.", "duration_s": 1.4, "min_seconds": 2.0, "max_seconds": 60.0}
@@ -172,7 +172,7 @@ A clip outside the limits raises `gradio_client.exceptions.AppError` with the me
 
 ### curl
 
-A file is uploaded first, then the endpoint is called with the returned server path, and the result is read from an event stream.
+Upload the file first, then call the endpoint with the returned server path and read the result from the event stream.
 
 ```bash
 # 1. upload
