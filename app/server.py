@@ -7,7 +7,8 @@ Run from the repository root:
 
 Routes:
     /                    the Gradio app of app/app.py (its /gradio_api/... endpoints work as before)
-    GET  /healthz        {"status": "ok", "model": "F-01", "requests_today": ..., "daily_limit": ...}
+    GET  /health         {"status": "ok", "model": "F-01", "requests_today": ..., "daily_limit": ...}
+                         (also /healthz, which works locally; Cloud Run reserves paths ending in z)
     POST /api/predict    multipart upload "file" (wav, mp3, m4a or ogg; 4 to 30 s) -> verdict and p_fake as JSON
     POST /telegram/webhook   Telegram Bot API updates (only when TELEGRAM_BOT_TOKEN is set)
 
@@ -33,6 +34,7 @@ sys.path.insert(0, str(ROOT))
 
 import gradio as gr  # noqa: E402
 import httpx  # noqa: E402
+import numpy as np  # noqa: E402
 from fastapi import FastAPI, File, Request, UploadFile  # noqa: E402
 from fastapi.concurrency import run_in_threadpool  # noqa: E402
 from fastapi.responses import JSONResponse  # noqa: E402
@@ -104,6 +106,16 @@ def score(wave):
             "processing_seconds": round(time.time() - start, 2)}
 
 
+def warm_up():
+    """Score 4 s of quiet noise once at startup: the first forward pass of a new process is about 4 times slower than
+    later ones (23 s against 6 to 8 s on Cloud Run), and this moves that cost out of the first user's request."""
+    start = time.time()
+    check_wave(ui.SCORER, np.random.default_rng(0).normal(0, 0.01, 4 * 16000).astype(np.float32), SETTINGS)
+    print(f"Warm-up pass in {time.time() - start:.1f} s", flush=True)
+
+
+warm_up()
+
 app = FastAPI(title="Indic deepfake voice detector", docs_url="/api/docs", redoc_url=None,
               openapi_url="/api/openapi.json")
 
@@ -120,7 +132,8 @@ def audio_error(exc):
     return error(422, exc.code, str(exc), **extra)
 
 
-@app.get("/healthz")
+@app.get("/health")
+@app.get("/healthz")  # local use only: the Cloud Run front end answers /healthz itself with a 404
 def healthz():
     return {"status": "ok", "model": MODEL_NAME, "requests_today": LIMIT.today(), "daily_limit": LIMIT.limit}
 

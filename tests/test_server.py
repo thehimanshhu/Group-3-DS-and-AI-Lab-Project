@@ -55,9 +55,10 @@ class ServerTests(unittest.TestCase):
         server.LIMIT.limit, server.LIMIT.count, server.LIMIT.day = 0, 0, None
 
     def test_healthz(self):
-        response = self.client.get("/healthz")
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), {"status": "ok", "model": "F-01", "requests_today": 0, "daily_limit": 0})
+        for path in ("/health", "/healthz"):
+            response = self.client.get(path)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json(), {"status": "ok", "model": "F-01", "requests_today": 0, "daily_limit": 0})
 
     def test_predict(self):
         response = self.client.post("/api/predict", files=upload(self.clip))
