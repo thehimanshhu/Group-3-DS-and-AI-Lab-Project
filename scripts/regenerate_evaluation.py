@@ -1,4 +1,10 @@
-"""Regenerate Milestone 5 evaluation tables and figures from saved scores."""
+"""Regenerate the Milestone 5 evaluation tables and figures from the saved scores.
+
+Reads results/<run>/predictions_full.csv.gz and writes results/milestone5_*.csv and the per-test-set figures in
+assets/infographics/Milestone-5/. Runs on a CPU from any directory:
+
+    python scripts/regenerate_evaluation.py
+"""
 
 from pathlib import Path
 import subprocess
@@ -18,7 +24,7 @@ from sklearn.metrics import (
     RocCurveDisplay,
 )
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[1]  # the repository root
 sys.path.insert(0, str(ROOT))
 
 from src.evaluate import evaluate_languages, evaluate_splits
