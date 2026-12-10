@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.venv/
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+keys.txt
+
+# Local agent skills and instructions
+.agents/
+
+# Hosted API responses and consented/synthetic recordings
+.cache/
+data/cache/
+data/recordings/
+*.wav
+*.mp3
+
+# Build artifacts
+/build/
+/dist/
+*.egg-info/

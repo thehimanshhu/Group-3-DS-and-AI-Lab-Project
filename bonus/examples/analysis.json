@@ -1,0 +1,62 @@
+{
+  "schema_version": "1.0",
+  "call_id": "example-001",
+  "provider": "opencode-go",
+  "model": "glm-5.3-flash",
+  "caller_speaker": "A",
+  "recipient_speaker": "B",
+  "llm_risk_level": "High",
+  "risk_level": "High",
+  "reason": "The caller requests a one-time passcode while pressuring the recipient and discouraging independent verification.",
+  "evidence": [
+    {
+      "indicator": "urgency_threats_or_pressure",
+      "speaker": "A",
+      "start_ms": 500,
+      "end_ms": 4200,
+      "quote": "You must verify your account immediately."
+    },
+    {
+      "indicator": "credential_request",
+      "speaker": "A",
+      "start_ms": 6400,
+      "end_ms": 10500,
+      "quote": "Read me the code we just sent."
+    }
+  ],
+  "rules": {
+    "score": 4,
+    "risk_level": "High",
+    "matches": [
+      {
+        "indicator": "impersonation",
+        "speaker": "A",
+        "start_ms": 500,
+        "end_ms": 4200,
+        "quote": "This is your bank. You must verify your account immediately."
+      },
+      {
+        "indicator": "urgency_threats_or_pressure",
+        "speaker": "A",
+        "start_ms": 500,
+        "end_ms": 4200,
+        "quote": "This is your bank. You must verify your account immediately."
+      },
+      {
+        "indicator": "impersonation",
+        "speaker": "B",
+        "start_ms": 4500,
+        "end_ms": 6100,
+        "quote": "How do I know this is really the bank?"
+      },
+      {
+        "indicator": "verification_discouraged_or_secrecy",
+        "speaker": "A",
+        "start_ms": 6400,
+        "end_ms": 10500,
+        "quote": "Do not call the number on your card. Read me the code we just sent."
+      }
+    ]
+  },
+  "warnings": []
+}

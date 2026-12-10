@@ -1,0 +1,24 @@
+[project]
+name = "scam-call-analysis"
+version = "0.1.0"
+description = "A prototype for speaker-labelled transcription and evidence-based scam-call warnings."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.12,<3",
+    "requests>=2.32,<3",
+    "streamlit>=1.66,<2",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.4,<10",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
