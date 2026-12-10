@@ -18,7 +18,7 @@ curl -s -F file=@app/examples/fake_mms_hi.wav https://deepfake-voice-detector-36
 #  "duration_s":5.72,"model":"F-01","processing_seconds":5.15}
 ```
 
-The same service has `/api/explain` (the verdict plus where the score is most sensitive, as JSON or a PNG figure), the Gradio endpoints for `gradio_client`, a health check (`/health`), an OpenAPI page (`/docs`) and a Telegram webhook that is switched on by setting a bot token. All endpoints: [`docs/api_doc.md`](docs/api_doc.md). Deployment details: [`docs/overview.md`](docs/overview.md#3-deployment). We moved to Cloud Run because the Hugging Face Hub does not host Gradio Spaces on its free CPU tier.
+The same service has `/api/explain` (the verdict plus where the score is most sensitive, as JSON or a PNG figure), the Gradio endpoints for `gradio_client`, a health check (`/health`), an OpenAPI page (`/docs`) and the webhook of the Telegram bot [@DSAIGroup3VoiceBot](https://t.me/DSAIGroup3VoiceBot): send it a voice note or an audio file. All endpoints: [`docs/api_doc.md`](docs/api_doc.md). Deployment details: [`docs/overview.md`](docs/overview.md#3-deployment). We moved to Cloud Run because the Hugging Face Hub does not host Gradio Spaces on its free CPU tier.
 
 Local run (fallback, any CPU with about 4 GB of free memory):
 
@@ -92,7 +92,7 @@ EER of the deployed model F-01 on the full test sets (118,295 clips, Milestone 5
 | ASVspoof 2019 LA EER at most 2% | 5.42 to 16.08% | No |
 | Lower EER than LFCC-LCNN and AASIST-L on every test set | 12 to 77 points lower on the hard sets | Yes |
 | Verdict for a 10 s clip within 5 s on a free CPU | 9.9 to 10.4 s on 2 CPU threads, 5.2 to 5.7 s on 12 (fp32) | No |
-| Web app and Telegram bot | Web app (local); no Telegram bot | Partly |
+| Web app and Telegram bot | Web app and REST API on Cloud Run; Telegram bot @DSAIGroup3VoiceBot | Yes |
 
 At the deployment threshold (`p_fake` ≥ 0.00106), on held-out speakers: In-the-Wild 10.7% of fakes missed and 4.51% of real clips flagged; ASVspoof 3.8% and 11.71%; unseen generators 31.8% and 0.18%; in-domain and phone channel 0.0% missed and at most 0.50% flagged. The old threshold from `valid` (0.994) missed 32.0%, 18.9% and 71.3% of the fakes on the same clips. Full results: [Milestone 6 report](milestones/Milestone-6/Milestone-6.md) and [Milestone 5 report](milestones/Milestone-5/Milestone-5.md).
 
@@ -132,6 +132,7 @@ Both requirement files are needed for the tests (`requirements-app.txt` adds Gra
 | `make reproduce-eval` | Rebuild the Milestone-5 and Milestone-6 tables and figures from the saved predictions (CPU) |
 | `make score-full` | Score the full test sets (needs the audio and a GPU; documented, not part of the quick check) |
 | `make app` | Start the app on port 7860 |
+| `make report` | Rebuild the final report HTML and PDF from `docs/final_report/final_report.md` (needs Chrome or Chromium) |
 | `make all` | Run the steps above in order |
 | `bash scripts/run_pipeline.sh` | setup → test → data → weights → reproduce-eval |
 
@@ -276,7 +277,7 @@ Independent verification of these steps: [`REPRODUCIBILITY.md`](REPRODUCIBILITY.
 - New voice-cloning generators are the main weakness: 47.8% of held-out IndicF5 fakes are missed at the deployment threshold.
 - False alarms differ by source (0.18% on Indian-language speech to 11.71% on ASVspoof English); recalibrating on one source does not carry over to another (Milestone 6).
 - The ASVspoof EER target (2%) and the 5 s CPU target are not met; results vary strongly with the training seed.
-- Future work: development data with more generators for threshold selection, hosted deployment on a paid or GPU tier, a faster model (distillation or a smaller encoder), the Telegram bot, and two-speaker call analysis.
+- Future work: development data with more generators for threshold selection, hosted deployment on a paid or GPU tier, a faster model (distillation or a smaller encoder), and a fuller two-speaker call analysis (a first version is the bonus app in `bonus/`).
 
 Full lists: [`docs/overview.md`](docs/overview.md) and [`docs/technical_doc.md`](docs/technical_doc.md). Licences: [`docs/licenses.md`](docs/licenses.md).
 

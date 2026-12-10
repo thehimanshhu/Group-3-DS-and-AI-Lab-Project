@@ -6,7 +6,7 @@ Open the [Deepfake Voice Detector](https://deepfake-voice-detector-360982786159.
 
 A 2 minute 20 second screencast of the live app: scoring a sample clip, checking an uploaded recording, and showing its saliency plot.
 
-![Screencast of the detector app: Examples tab, Check a clip tab, and the saliency plot](../assets/screencasts/gradio_app.mp4)
+[Watch the demo (MP4, 2 min 20 s)](../assets/screencasts/gradio_app.mp4): the Examples tab, the Check a clip tab and the saliency plot.
 
 ## Try a sample clip
 

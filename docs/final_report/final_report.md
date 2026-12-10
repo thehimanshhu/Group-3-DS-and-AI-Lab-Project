@@ -825,6 +825,8 @@ _Table 32: Project links._
 | API documentation (OpenAPI) | <https://deepfake-voice-detector-360982786159.asia-south1.run.app/api/docs> |
 | Model weights and data manifest | <https://huggingface.co/TarikaHedaoo/indic-deepfake-voice-detection> |
 | Telegram bot | <https://t.me/DSAIGroup3VoiceBot> (`@DSAIGroup3VoiceBot`) |
+| Demo video, detector (2 min 20 s) | <https://github.com/thehimanshhu/Group-3-DS-and-AI-Lab-Project/blob/main/assets/screencasts/gradio_app.mp4> |
+| Demo video, bonus scam-call app (90 s) | <https://github.com/thehimanshhu/Group-3-DS-and-AI-Lab-Project/blob/main/assets/screencasts/scam_detection.mp4> |
 | Milestone reports | `milestones/Milestone-1/` to `milestones/Milestone-6/` in the repository |
 
 ### B. How to Reproduce

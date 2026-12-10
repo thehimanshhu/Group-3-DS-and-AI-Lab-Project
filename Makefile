@@ -23,7 +23,7 @@ NB_OUT ?= runs/reproduce-eval
 NBCONVERT := $(PYTHON) -m jupyter nbconvert --to notebook --execute --output-dir $(NB_OUT) --ExecutePreprocessor.timeout=1800 \
 	--ExecutePreprocessor.kernel_name=python3
 
-.PHONY: help setup test data weights reproduce-eval score-full app all
+.PHONY: help setup test data weights reproduce-eval score-full app report all
 
 help:
 	@echo "make setup           create $(VENV) with Python 3.11 and install both requirement files (CPU PyTorch)"
@@ -33,6 +33,7 @@ help:
 	@echo "make reproduce-eval  rebuild the Milestone-5 and Milestone-6 tables and figures from results/ (CPU)"
 	@echo "make score-full      how to score a model on the full test sets (needs the audio and a GPU)"
 	@echo "make app             start the Gradio app on port 7860"
+	@echo "make report         rebuild the final report HTML and PDF (needs Chrome or Chromium)"
 	@echo "make all             setup, test, data, reproduce-eval"
 
 setup:
@@ -68,5 +69,8 @@ score-full:
 
 app:
 	$(PYTHON) app/app.py
+
+report:
+	$(PYTHON) scripts/build_final_report.py
 
 all: setup test data reproduce-eval
