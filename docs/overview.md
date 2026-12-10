@@ -146,7 +146,19 @@ Deployment threshold of F-01 (Milestone 6, `notebooks/Milestone-6/01_threshold_s
 - Clips under 2 s are less reliable (Milestone 5, Section 7.3), so the app accepts 2 to 60 s by default. A 60 s clip takes about a minute on `/api/predict` and a few minutes on `/api/explain` on the 2 vCPU service.
 - The free CPU target of 5 s per 10 s clip is not met in fp32.
 
-## 6. Further Documents
+## 6. Future Work and Contact
+
+Future work, in the order the Milestone 6 results suggest:
+
+- Development data with more generators and more English real sources, so a fixed-false-alarm threshold is not extrapolated from three sources alone.
+- A faster model for CPU deployment, through distillation or a smaller encoder, measured on the same held-out test sets.
+- Hosting on a paid or GPU tier, which would remove the cold-start wait and the daily request limit.
+- Switching on the Telegram bot, which is built into the service and needs only a bot token and webhook secret.
+- Two-speaker call analysis: diarisation, per-speaker detection, a labelled transcript and scam-pattern flags.
+
+To retrain a model, follow [`technical_doc.md`](technical_doc.md#45-how-to-retrain-a-model). For questions about the detector, its data or its licences, open an issue on the [project repository](https://github.com/thehimanshhu/Group-3-DS-and-AI-Lab-Project/issues); the team members are listed in the [README](../README.md#team).
+
+## 7. Further Documents
 
 - [`technical_doc.md`](technical_doc.md): setup, data pipeline, training, evaluation, inference, reproducibility, retraining.
 - [`user_guide.md`](user_guide.md): how to use the app, with screenshots.

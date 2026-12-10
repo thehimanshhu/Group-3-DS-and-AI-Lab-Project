@@ -97,7 +97,7 @@ Checked on the six example clips: scored without a second preprocessing, the app
 | Test the "10% recalibration" claim on another generator or domain | Section 7.3 |
 | F1 and recall at very different thresholds in one table | Moved to a separate table marked threshold-dependent (Section 5) |
 | `regenerate_evaluation.py` in the scratchpad | Moved to `scripts/regenerate_evaluation.py` and run by `make reproduce-eval` |
-| A saliency example of a correct prediction | Still to be added |
+| A saliency example of a correct prediction | Correct Hindi IndicF5 detection (`p_fake` 0.98195) shown next to the missed Tamil IndicF5 fake (0.00006) in Figure 3 (Section 8.1) |
 
 All threshold work is in [`notebooks/Milestone-6/01_threshold_selection.ipynb`](../../notebooks/Milestone-6/01_threshold_selection.ipynb), on CPU from the saved full-set predictions; outputs in `results/milestone6_*.csv`.
 
@@ -206,6 +206,14 @@ The app is built with Gradio (Abid et al., 2019).
 | About | Model, preprocessing, thresholds and held-out rates, limitations ("a score is not proof that a recording is fake"), licences |
 
 The app reads `configs/deploy.yaml`, downloads the checkpoint once through the Hugging Face cache, and exposes `/predict` and `/explain` as HTTP endpoints ([`docs/api_doc.md`](../../docs/api_doc.md)). Loading a checkpoint no longer downloads the pretrained XLS-R weights first (`src/model.py`), which halves the first download to 1.26 GB.
+
+<div align="center">
+  <img src="../../assets/infographics/Milestone-6/saliency_correct.png" alt="Figure 3a: Waveform and saliency for the Hindi IndicF5 example clip, a correct AI-generated verdict at p_fake 0.98195." width="800">
+  <br>
+  <img src="../../assets/infographics/Milestone-6/saliency_missed.png" alt="Figure 3b: Waveform and saliency for the Tamil IndicF5 example clip, a missed fake at p_fake 0.00006 with a likely real verdict." width="800">
+  <br>
+  <em>Figure 3: Saliency (orange, scaled to each clip's maximum) over the preprocessed waveform (grey) for two IndicF5 example clips from <code>app/examples/</code>, produced by <code>POST /api/explain?format=png</code>. Top: Hindi clip, correctly labelled likely AI-generated (<code>p_fake</code> 0.98195). Bottom: Tamil clip, a missed fake labelled likely real (<code>p_fake</code> 0.00006). The peaks show where each score is most sensitive; they do not show which parts are fake, and because each plot is scaled separately their heights are not comparable.</em>
+</div>
 
 ### 8.2 Hosting
 
