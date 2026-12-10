@@ -228,7 +228,7 @@ The plan was a Gradio Space on the free Hugging Face CPU tier. Creating it was r
 | Scaling | 0 to 2 containers, 4 concurrent requests per container, session affinity, scale to zero when idle, 300 s request timeout |
 | Accepted clips | 2 to 60 s of decoded audio on every route by default, set in `configs/deploy.yaml` and overridable with `MIN_CLIP_SECONDS` and `MAX_CLIP_SECONDS` on the service; shorter or longer clips get a message with the measured length (HTTP 422 on the REST API) |
 | Daily limit | 300 scored clips per container per UTC day over all routes (`DAILY_REQUEST_LIMIT`); HTTP 429 or a message in the app beyond it |
-| Telegram | Built in and tested with a mocked Bot API; switched on by setting `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET` on the service and calling `setWebhook` ([`docs/api_doc.md`](../../docs/api_doc.md)) |
+| Telegram | Live as [@DSAIGroup3VoiceBot](https://t.me/DSAIGroup3VoiceBot): the bot token and webhook secret are set on the service and the webhook is registered with `setWebhook`; tested with a mocked Bot API and end to end with voice notes. Bot API calls use IPv4 with retries, because Cloud Run has no outbound IPv6 ([`docs/api_doc.md`](../../docs/api_doc.md)) |
 
 Two problems came up during the deployment. The first container went over the 4 GiB memory limit while loading the checkpoint (4,182 MiB used): the checkpoint was read into memory and then copied into the model. Loading it with memory mapping (`torch.load(mmap=True)` and `load_state_dict(assign=True)` in `src/model.py`) lowers the peak while loading from 2.9 GB to 1.7 GB with the same scores. Second, the first forward pass of a new container took 23 s against 6 to 8 s afterwards, so the server now scores 4 s of noise once at startup. Cloud Run also answers `/healthz` itself, so the health check is `/health`.
 
@@ -286,7 +286,7 @@ The independent check, a fresh clone by a member who did not set up the reposito
 | Hosting | One Cloud Run service with at most 2 containers and 300 scored clips per container per day; a request after an idle period waits 43 to 55 s for a container to start |
 | Scope | Real vs synthetic only; no speaker verification, scam detection or live calls. A score is not proof that a recording is fake |
 
-Future work: development data with more generators and English real sources for the threshold, a faster model for CPU (distillation or a smaller encoder), a bot token for the Telegram webhook (built and tested, not yet switched on), and the two-speaker call analysis planned in Milestone 1.
+Future work: development data with more generators and English real sources for the threshold, a faster model for CPU (distillation or a smaller encoder), and a fuller two-speaker call analysis (a first version is the bonus app in `bonus/`).
 
 ---
 
@@ -302,6 +302,7 @@ Future work: development data with more generators and English real sources for 
 | Requirements and environment | `requirements.txt`, `requirements-app.txt`, `.env.example` |
 | Pipeline | `Makefile`, `scripts/run_pipeline.sh`, `scripts/regenerate_evaluation.py` |
 | Documentation | `README.md`, `docs/`, `REPRODUCIBILITY.md` |
+| Final project report | [`docs/final_report/final_report.pdf`](../../docs/final_report/final_report.pdf) (source: [`final_report.md`](../../docs/final_report/final_report.md)) |
 | Figures | `assets/infographics/Milestone-6/` |
 
 ---

@@ -72,7 +72,7 @@ The app runs on Google Cloud Run: <https://deepfake-voice-detector-360982786159.
 | Warm request | `/api/predict`, request to response: 5.3 s for a 5.7 s clip, 6.8 to 7.1 s for a 6.9 s clip, 11.0 s for a 10 s clip, 36.2 s for a 30 s clip. `/api/explain` (saliency) takes 13.5 s, 24.0 s and 79.1 s for the 5.7, 10 and 30 s clips |
 | Request timeout | 300 s |
 | Daily limit | `DAILY_REQUEST_LIMIT=300` scored clips per container per UTC day, over the REST API, the Gradio app and Telegram; beyond it the API answers 429 and the app shows "Daily limit reached, please try again tomorrow." `/health` reports the count. With 2 containers the service scores at most 600 clips a day |
-| Telegram bot | Built in, off until `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET` are set on the service; see [`api_doc.md`](api_doc.md#telegram-webhook-post-telegramwebhook) |
+| Telegram bot | [@DSAIGroup3VoiceBot](https://t.me/DSAIGroup3VoiceBot), live: Telegram sends each message to the service's webhook, which needs `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET` on the service; see [`api_doc.md`](api_doc.md#telegram-webhook-post-telegramwebhook) |
 | API | See [`api_doc.md`](api_doc.md) |
 | Local run | `python app/app.py` (Gradio only, port 7860) or `uvicorn app.server:app --port 8080` (the whole service); any 64-bit CPU with about 4 GB of free memory |
 

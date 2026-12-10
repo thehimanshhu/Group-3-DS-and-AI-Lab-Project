@@ -7,6 +7,7 @@
 numpy==2.4.6
 scipy==1.17.1
 pandas==3.1.1
+markdown==3.11.4  # scripts/build_final_report.py
 pyyaml==6.0.3
 pyarrow==26.0.1
 soundfile==0.14.0

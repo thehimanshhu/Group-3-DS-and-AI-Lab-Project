@@ -6,7 +6,7 @@ A Streamlit app for reviewing two-person English phone calls. It shows a speaker
 
 A 90-second screencast of a call review: transcript, scam-risk evidence, and per-turn AI voice checks.
 
-![Screencast of the scam call review app](../assets/screencasts/scam_detection.mp4)
+[Watch the demo (MP4, 90 s)](../assets/screencasts/scam_detection.mp4)
 
 ## Setup
 
