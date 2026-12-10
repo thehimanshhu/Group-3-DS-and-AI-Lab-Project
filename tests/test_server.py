@@ -45,6 +45,10 @@ class Bot:
     def download(self, file_id):
         return self.data
 
+    def send_photo(self, chat_id, png, caption):
+        self.photo = png
+        self.sent.append(caption)
+
 
 class ServerTests(unittest.TestCase):
     @classmethod
@@ -218,6 +222,43 @@ class ServerTests(unittest.TestCase):
         bot = Bot(wav_bytes(*tone(30.05, sample_rate=8000, silence=0)))
         server.handle_update(bot, {"message": {"chat": {"id": 1}, "voice": {"file_id": "f"}}})
         self.assertEqual(bot.sent[-1], "This clip is 30.1 s long. Please upload a clip between 4 and 30 seconds.")
+        self.assertEqual(server.LIMIT.today(), 0)
+
+    def test_telegram_explain_reuses_replied_audio(self):
+        bot = Bot(self.clip)
+        update = {
+            "message": {
+                "message_id": 6,
+                "chat": {"id": 1},
+                "text": "/explain",
+                "reply_to_message": {"voice": {"file_id": "original"}},
+            }
+        }
+
+        with (
+            mock.patch.object(bot, "download", return_value=self.clip) as download,
+            mock.patch.object(
+                server, "saliency",
+                side_effect=lambda model, wave, device: np.ones_like(wave),
+            ),
+        ):
+            server.handle_update(bot, update)
+
+        download.assert_called_once_with("original")
+        self.assertIn("Verdict:", bot.sent[-2])
+        self.assertIn("s of speech", bot.sent[-2])
+        self.assertEqual(
+            bot.sent[-1],
+            "Orange highlights show where the model score was most sensitive.",
+        )
+        self.assertTrue(bot.photo.startswith(b"\x89PNG\r\n\x1a\n"))
+
+    def test_telegram_explain_without_audio_shows_help(self):
+        bot = Bot()
+        server.handle_update(bot, {
+            "message": {"chat": {"id": 1}, "text": "/explain"},
+        })
+        self.assertIn("Reply /explain to the original", bot.sent[-1])
         self.assertEqual(server.LIMIT.today(), 0)
 
 

@@ -312,6 +312,15 @@ class Telegram:
             body["reply_parameters"] = {"message_id": reply_to, "allow_sending_without_reply": True}
         self._call("sendMessage", "POST", f"{self.api}/sendMessage", json=body)
 
+    def send_photo(self, chat_id, png, caption):
+        self._call(
+            "sendPhoto",
+            "POST",
+            f"{self.api}/sendPhoto",
+            data={"chat_id": str(chat_id), "caption": caption},
+            files={"photo": ("saliency.png", png, "image/png")},
+        )
+
     def download(self, file_id):
         info = self._call("getFile", "GET", f"{self.api}/getFile", params={"file_id": file_id})
         path = info.json()["result"]["file_path"]
@@ -334,9 +343,17 @@ def handle_update(bot, update):
     chat = (message.get("chat") or {}).get("id")
     if chat is None:
         return
-    audio = _audio_of(message)
+    words = (message.get("text") or "").split(maxsplit=1)
+    wants_explanation = bool(words) and words[0].split("@", 1)[0] == "/explain"
+
+    audio_message = (message.get("reply_to_message") or {}) if wants_explanation else message
+    audio = _audio_of(audio_message)
+
     if audio is None:
-        bot.send(chat, HELP)
+        if wants_explanation:
+            bot.send(chat, "Reply /explain to the original voice note or audio file.")
+        else:
+            bot.send(chat, HELP)
         return
     file_id, size = audio
     if size and size > MAX_BYTES:
@@ -360,6 +377,20 @@ def handle_update(bot, update):
     bot.send(chat, f"Verdict: {result['verdict']}\np_fake = {result['p_fake']:.5f} (uncertain between {band[0]} "
                    f"and {band[1]}; model {result['model']}, {result['duration_s']} s of speech)\n\n{NOT_PROOF}",
              reply_to)
+
+    if wants_explanation:
+        weights = saliency(ui.MODEL, wave, "cpu")
+        figure = ui.saliency_figure(wave, weights)
+        try:
+            with io.BytesIO() as buffer:
+                figure.savefig(buffer, format="png", dpi=120)
+                bot.send_photo(
+                    chat,
+                    buffer.getvalue(),
+                    "Orange highlights show where the model score was most sensitive.",
+                )
+        finally:
+            plt.close(figure)
 
 
 @app.post("/telegram/webhook",
