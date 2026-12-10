@@ -278,26 +278,44 @@ def _first_time(update_id):
         return True
 
 
+# One client for all Bot API calls. Cloud Run has no outbound IPv6, and api.telegram.org also resolves to IPv6
+# addresses, so connections are bound to IPv4 (local_address 0.0.0.0); failed connections are retried.
+TELEGRAM_HTTP = httpx.Client(transport=httpx.HTTPTransport(local_address="0.0.0.0", retries=3),
+                             timeout=httpx.Timeout(15, read=60))
+
+
+class TelegramError(RuntimeError):
+    """A Bot API call failed; the message says which step, without the token."""
+
+
 class Telegram:
     """The three Bot API calls the webhook needs."""
 
-    def __init__(self, token):
+    def __init__(self, token, client=None):
+        self.token = token
         self.api = f"https://api.telegram.org/bot{token}"
         self.files = f"https://api.telegram.org/file/bot{token}"
+        self.client = client or TELEGRAM_HTTP
+
+    def _call(self, step, method, url, **kwargs):
+        try:
+            response = self.client.request(method, url, **kwargs)
+            response.raise_for_status()
+            return response
+        except httpx.HTTPError as exc:
+            detail = str(exc).replace(self.token, "<token>")
+            raise TelegramError(f"{step}: {type(exc).__name__}: {detail}") from None
 
     def send(self, chat_id, text, reply_to=None):
         body = {"chat_id": chat_id, "text": text}
         if reply_to:
             body["reply_parameters"] = {"message_id": reply_to, "allow_sending_without_reply": True}
-        httpx.post(f"{self.api}/sendMessage", json=body, timeout=15).raise_for_status()
+        self._call("sendMessage", "POST", f"{self.api}/sendMessage", json=body)
 
     def download(self, file_id):
-        info = httpx.get(f"{self.api}/getFile", params={"file_id": file_id}, timeout=15)
-        info.raise_for_status()
+        info = self._call("getFile", "GET", f"{self.api}/getFile", params={"file_id": file_id})
         path = info.json()["result"]["file_path"]
-        response = httpx.get(f"{self.files}/{path}", timeout=60)
-        response.raise_for_status()
-        return response.content
+        return self._call("download", "GET", f"{self.files}/{path}").content
 
 
 def _audio_of(message):
@@ -362,7 +380,8 @@ async def telegram_webhook(request: Request):
     try:
         await run_in_threadpool(handle_update, Telegram(token), update)
     except Exception as exc:  # noqa: BLE001  (answer 200 anyway, or Telegram retries the same update)
-        log.warning("Telegram update %s failed: %s", update.get("update_id"), type(exc).__name__)
+        detail = str(exc).replace(token, "<token>")
+        log.warning("Telegram update %s failed: %s: %s", update.get("update_id"), type(exc).__name__, detail)
     return {"ok": True}
 
 
