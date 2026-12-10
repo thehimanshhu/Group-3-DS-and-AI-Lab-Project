@@ -358,7 +358,7 @@ Full lists: [`docs/overview.md`](docs/overview.md) and [`docs/technical_doc.md`]
 
 ## Milestone 6: Deployment and Documentation
 
-- **Report:** [Milestone-6.md](milestones/Milestone-6/Milestone-6.md) · [Worklog](milestones/Milestone-6/worklog.md)
+- **Report:** [Milestone-6.md](milestones/Milestone-6/Milestone-6.md) · [Presentation](milestones/Milestone-6/Final-presentation.pdf) · [Worklog](milestones/Milestone-6/worklog.md)
 - **Final project report:** [PDF](docs/final_report/final_report.pdf) · [Markdown](docs/final_report/final_report.md)
 - **App:** [`app/app.py`](app/app.py), scoring helper [`src/inference.py`](src/inference.py), deployment settings [`configs/deploy.yaml`](configs/deploy.yaml)
 - **Threshold rework:** [`01_threshold_selection.ipynb`](notebooks/Milestone-6/01_threshold_selection.ipynb): speaker split of In-the-Wild, ASVspoof and the unseen-generator set, thresholds at fixed false-alarm rates, leave-one-generator-out, cross-domain recalibration; results in `results/milestone6_*.csv`
