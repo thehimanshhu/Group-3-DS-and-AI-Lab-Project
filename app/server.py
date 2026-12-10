@@ -267,7 +267,8 @@ def explain(file: UploadFile = UPLOAD,
 SEEN = deque(maxlen=1000)  # update ids already handled (Telegram resends an update when the reply is slow)
 _seen_lock = threading.Lock()
 HELP = (f"Send me a voice note or an audio file (English, Hindi, Tamil or Telugu; {LIMITS[0]:g} to {LIMITS[1]:g} s) "
-        "and I will say whether the voice is likely real or AI-generated. " + NOT_PROOF)
+        "and I will say whether the voice is likely real or AI-generated. To see which parts of the clip drove the "
+        "score, reply /explain to your voice note or audio file. " + NOT_PROOF)
 
 
 def _first_time(update_id):
