@@ -302,6 +302,7 @@ Future work: development data with more generators and English real sources for 
 | Requirements and environment | `requirements.txt`, `requirements-app.txt`, `.env.example` |
 | Pipeline | `Makefile`, `scripts/run_pipeline.sh`, `scripts/regenerate_evaluation.py` |
 | Documentation | `README.md`, `docs/`, `REPRODUCIBILITY.md` |
+| Final project report | [`docs/final_report/final_report.pdf`](../../docs/final_report/final_report.pdf) (source: [`final_report.md`](../../docs/final_report/final_report.md)) |
 | Figures | `assets/infographics/Milestone-6/` |
 
 ---
