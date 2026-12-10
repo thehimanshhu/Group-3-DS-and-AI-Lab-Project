@@ -1,0 +1,238 @@
+"""One web service for the detector: the Gradio app, a REST API and a Telegram webhook (Milestone 6).
+
+Run from the repository root:
+
+    pip install -r requirements-app.txt
+    uvicorn app.server:app --host 0.0.0.0 --port 8080
+
+Routes:
+    /                    the Gradio app of app/app.py (its /gradio_api/... endpoints work as before)
+    GET  /healthz        {"status": "ok", "model": "F-01", "requests_today": ..., "daily_limit": ...}
+    POST /api/predict    multipart upload "file" (wav, mp3, m4a or ogg; 1 to 60 s) -> verdict and p_fake as JSON
+    POST /telegram/webhook   Telegram Bot API updates (only when TELEGRAM_BOT_TOKEN is set)
+
+The model is loaded once, when app/app.py is imported, and shared by all three. Environment variables, on top of
+the ones app/app.py reads:
+    DAILY_REQUEST_LIMIT      scored clips per container per UTC day, over all routes (default 300; 0 = no limit)
+    TELEGRAM_BOT_TOKEN       token from @BotFather; without it the webhook answers 503
+    TELEGRAM_WEBHOOK_SECRET  must match the X-Telegram-Bot-Api-Secret-Token header (set with setWebhook)
+"""
+import datetime
+import hmac
+import logging
+import os
+import sys
+import threading
+import time
+from collections import deque
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+import gradio as gr  # noqa: E402
+import httpx  # noqa: E402
+from fastapi import FastAPI, File, Request, UploadFile  # noqa: E402
+from fastapi.concurrency import run_in_threadpool  # noqa: E402
+from fastapi.responses import JSONResponse  # noqa: E402
+
+from app import app as ui  # noqa: E402  (loads the model)
+from src.inference import AudioError, check_wave, prepare  # noqa: E402
+
+log = logging.getLogger("server")
+logging.getLogger("httpx").setLevel(logging.WARNING)  # httpx logs request URLs, and Bot API URLs hold the token
+
+SETTINGS, MAX_SECONDS = ui.SETTINGS, ui.MAX_SECONDS
+MODEL_NAME = SETTINGS["model"]["run"]
+FORMATS = {".wav", ".mp3", ".m4a", ".ogg", ".oga", ".opus"}
+MAX_BYTES = 20 * 1024 * 1024  # also the Bot API download limit
+NOT_PROOF = "A score is not proof that a recording is fake."
+LIMIT_MESSAGE = "Daily limit reached, please try again tomorrow."
+
+
+class DailyLimit:
+    """Counts scored clips per UTC day in this container. limit 0 = no limit."""
+
+    def __init__(self, limit):
+        self.limit, self.count, self.day = limit, 0, None
+        self._lock = threading.Lock()
+
+    def _roll(self):
+        today = datetime.datetime.now(datetime.timezone.utc).date()
+        if today != self.day:
+            self.day, self.count = today, 0
+
+    def take(self):
+        """Count one request; False if today's limit is already used up."""
+        with self._lock:
+            self._roll()
+            if self.limit and self.count >= self.limit:
+                return False
+            self.count += 1
+            return True
+
+    def today(self):
+        with self._lock:
+            self._roll()
+            return self.count
+
+
+LIMIT = DailyLimit(int(os.environ.get("DAILY_REQUEST_LIMIT", "300")))
+
+# The Gradio functions (check, explain and the examples) all read the upload through ui._load: counting there
+# covers the web UI and the /gradio_api endpoints.
+_ui_load = ui._load
+
+
+def _counted_load(audio_path):
+    wave = _ui_load(audio_path)  # an empty or unreadable upload is not counted
+    if not LIMIT.take():
+        raise gr.Error(LIMIT_MESSAGE)
+    return wave
+
+
+ui._load = _counted_load
+
+
+def score_bytes(data):
+    """Raw file bytes -> the API result. Raises AudioError for clips the model cannot score."""
+    wave = prepare(data, MAX_SECONDS)
+    start = time.time()
+    result = check_wave(ui.SCORER, wave, SETTINGS)
+    return {"verdict": result["verdict"], "p_fake": round(result["p_fake"], 6), "threshold": result["threshold"],
+            "uncertain_band": result["uncertain_band"], "duration_s": result["seconds"], "model": result["model"],
+            "processing_seconds": round(time.time() - start, 2)}
+
+
+app = FastAPI(title="Indic deepfake voice detector", docs_url="/api/docs", redoc_url=None,
+              openapi_url="/api/openapi.json")
+
+
+def error(status, message):
+    return JSONResponse({"error": message}, status_code=status)
+
+
+@app.get("/healthz")
+def healthz():
+    return {"status": "ok", "model": MODEL_NAME, "requests_today": LIMIT.today(), "daily_limit": LIMIT.limit}
+
+
+@app.post("/api/predict")
+def predict(file: UploadFile = File(...)):
+    suffix = Path(file.filename or "").suffix.lower()
+    if suffix not in FORMATS:
+        return error(415, f"Unsupported file type '{suffix or 'none'}'. Send wav, mp3, m4a or ogg.")
+    data = file.file.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES:
+        return error(413, f"The file is larger than {MAX_BYTES // 2**20} MB.")
+    if not data:
+        return error(400, "The file is empty.")
+    if not LIMIT.take():
+        return error(429, LIMIT_MESSAGE)
+    try:
+        return score_bytes(data)
+    except AudioError as exc:
+        return error(422, str(exc))
+
+
+# Telegram ---------------------------------------------------------------------------------------------------------
+
+SEEN = deque(maxlen=1000)  # update ids already handled (Telegram resends an update when the reply is slow)
+_seen_lock = threading.Lock()
+HELP = ("Send me a voice note or an audio file (English, Hindi, Tamil or Telugu; 1 to 60 s) and I will say whether "
+        "the voice is likely real or AI-generated. " + NOT_PROOF)
+
+
+def _first_time(update_id):
+    with _seen_lock:
+        if update_id in SEEN:
+            return False
+        SEEN.append(update_id)
+        return True
+
+
+class Telegram:
+    """The three Bot API calls the webhook needs."""
+
+    def __init__(self, token):
+        self.api = f"https://api.telegram.org/bot{token}"
+        self.files = f"https://api.telegram.org/file/bot{token}"
+
+    def send(self, chat_id, text, reply_to=None):
+        body = {"chat_id": chat_id, "text": text}
+        if reply_to:
+            body["reply_parameters"] = {"message_id": reply_to, "allow_sending_without_reply": True}
+        httpx.post(f"{self.api}/sendMessage", json=body, timeout=15).raise_for_status()
+
+    def download(self, file_id):
+        info = httpx.get(f"{self.api}/getFile", params={"file_id": file_id}, timeout=15)
+        info.raise_for_status()
+        path = info.json()["result"]["file_path"]
+        response = httpx.get(f"{self.files}/{path}", timeout=60)
+        response.raise_for_status()
+        return response.content
+
+
+def _audio_of(message):
+    """(file_id, file_size) of a voice note, an audio file or an audio document; None otherwise."""
+    for key in ("voice", "audio"):
+        if key in message:
+            return message[key]["file_id"], message[key].get("file_size", 0)
+    document = message.get("document") or {}
+    if str(document.get("mime_type", "")).startswith("audio/"):
+        return document["file_id"], document.get("file_size", 0)
+    return None
+
+
+def handle_update(bot, update):
+    message = update.get("message") or {}
+    chat = (message.get("chat") or {}).get("id")
+    if chat is None:
+        return
+    audio = _audio_of(message)
+    if audio is None:
+        bot.send(chat, HELP)
+        return
+    file_id, size = audio
+    if size and size > MAX_BYTES:
+        bot.send(chat, f"The file is larger than {MAX_BYTES // 2**20} MB, the Bot API download limit.")
+        return
+    if not LIMIT.take():
+        bot.send(chat, LIMIT_MESSAGE)
+        return
+    reply_to = message.get("message_id")
+    bot.send(chat, "Analysing your clip…", reply_to)
+    try:
+        result = score_bytes(bot.download(file_id))  # src.preprocess.decode falls back to ffmpeg (ogg/opus, m4a)
+    except AudioError as exc:
+        bot.send(chat, str(exc), reply_to)
+        return
+    band = result["uncertain_band"]
+    bot.send(chat, f"Verdict: {result['verdict']}\np_fake = {result['p_fake']:.5f} (uncertain between {band[0]} "
+                   f"and {band[1]}; model {result['model']}, {result['duration_s']} s of speech)\n\n{NOT_PROOF}",
+             reply_to)
+
+
+@app.post("/telegram/webhook")
+async def telegram_webhook(request: Request):
+    token, secret = os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_WEBHOOK_SECRET")
+    if not token or not secret:
+        return error(503, "The Telegram bot is not configured on this server.")
+    header = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
+    if not hmac.compare_digest(header.encode(), secret.encode()):
+        return error(403, "Wrong secret token.")
+    try:
+        update = await request.json()
+    except ValueError:
+        return error(400, "The body is not JSON.")
+    if not isinstance(update, dict) or not _first_time(update.get("update_id")):
+        return {"ok": True}
+    try:
+        await run_in_threadpool(handle_update, Telegram(token), update)
+    except Exception as exc:  # noqa: BLE001  (answer 200 anyway, or Telegram retries the same update)
+        log.warning("Telegram update %s failed: %s", update.get("update_id"), type(exc).__name__)
+    return {"ok": True}
+
+
+# The Gradio app goes last: routes added above take precedence over its catch-all mount at "/".
+app = gr.mount_gradio_app(app, ui.build(), path="/")

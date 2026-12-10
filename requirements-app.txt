@@ -1,4 +1,4 @@
-# The Gradio app (app/app.py) and the Hugging Face Space: CPU only, Python 3.11.
+# The app (app/app.py, app/server.py), the Cloud Run image and the Hugging Face Space: CPU only, Python 3.11.
 # Versions are the ones the app was tested with. The extra index gives the CPU build of PyTorch (no CUDA download).
 --extra-index-url https://download.pytorch.org/whl/cpu
 torch==2.15.0
@@ -13,3 +13,7 @@ soundfile==0.14.0
 pyyaml==6.0.3
 matplotlib==3.11.2
 imageio-ffmpeg==0.8.1
+fastapi==0.166.0
+uvicorn==0.56.0
+python-multipart==0.0.34
+httpx==0.29.0
