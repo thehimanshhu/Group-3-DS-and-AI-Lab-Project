@@ -21,7 +21,7 @@ The [sample list](../app/examples/README.md) gives each clip’s source, true la
 ## Check a recording
 
 1. Open **Check a clip**. Under **Recording**, upload a WAV, MP3, M4A, or OGG file, or use the microphone option to record. Allow microphone access if your browser asks for it.
-2. Use a clip between **4 and 30 seconds** long. The detector handles speech in English, Hindi, Tamil, and Telugu.
+2. Use a clip between **2 and 60 seconds** long. The detector handles speech in English, Hindi, Tamil, and Telugu.
 3. Select **Check**. Read the verdict and `p_fake` below the buttons. The **Details** panel lists the model, threshold, and processing time.
 4. Select **Show saliency** to display the waveform and saliency plot. This takes longer than **Check**.
 
@@ -47,7 +47,7 @@ Treat the verdict as one clue. **Fake, IndicF5 voice clone, Tamil** is a known s
 
 ## If a clip is rejected
 
-- **Clip too short or too long:** record again or select an excerpt between 4 and 30 seconds.
+- **Clip too short or too long:** record again or select an excerpt between 2 and 60 seconds.
 - **Not enough speech:** use a clip with at least one second of speech after silence is removed.
 - **Daily limit reached or service unavailable:** see the [local run instructions](../README.md#deployment-and-quick-start).
 

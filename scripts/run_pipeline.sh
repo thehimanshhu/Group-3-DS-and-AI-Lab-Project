@@ -14,7 +14,7 @@ step() {
     echo "==> [$1/5] $2"
 }
 
-step 1 "Set up the virtual environment and install requirements.txt"
+step 1 "Set up the virtual environment (Python 3.11, CPU PyTorch) and install the requirements"
 make setup "$@"
 
 step 2 "Run the unit tests"
@@ -26,7 +26,7 @@ make data "$@"
 step 4 "Download the six released checkpoints (about 5 GB)"
 make weights "$@"
 
-step 5 "Rebuild the Milestone-5 tables and figures from results/"
+step 5 "Rebuild the Milestone-5 and Milestone-6 tables and figures from results/"
 make reproduce-eval "$@"
 
 echo

@@ -42,9 +42,18 @@ class AudioError(ValueError):
 
 
 def length_limits(settings=None):
-    """(min_seconds, max_seconds) of a clip, from configs/deploy.yaml: the one place the limits are set."""
+    """(min_seconds, max_seconds) of a clip.
+
+    The environment variables MIN_CLIP_SECONDS and MAX_CLIP_SECONDS override the defaults in configs/deploy.yaml,
+    so a deployment can change them without a rebuild. The minimum can't go below the 1 s that preprocessing keeps.
+    """
     limits = (settings or load_settings()).get("limits", {})
-    return float(limits.get("min_seconds", 4.0)), float(limits.get("max_seconds", 30.0))
+    low = float(os.environ.get("MIN_CLIP_SECONDS") or limits.get("min_seconds", 2.0))
+    high = float(os.environ.get("MAX_CLIP_SECONDS") or limits.get("max_seconds", 60.0))
+    if low < MIN_SECONDS or high <= low:
+        raise ValueError(f"Invalid clip length limits {low:g} to {high:g} s: the minimum must be at least "
+                         f"{MIN_SECONDS:g} s and below the maximum.")
+    return low, high
 
 
 def load_settings(path=DEFAULT_SETTINGS):

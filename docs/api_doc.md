@@ -85,7 +85,7 @@ Every error is JSON with an `error` code and a readable `message`.
 | 400 | `empty_file` | The uploaded file is empty |
 | 413 | `file_too_large` | The file is larger than 20 MB |
 | 415 | `unsupported_type` | The file name does not end in `.wav`, `.mp3`, `.m4a`, `.ogg`, `.oga` or `.opus` |
-| 422 | `clip_too_short`, `clip_too_long` | The decoded clip is shorter than 4 s or longer than 30 s; the response adds `duration_s`, `min_seconds` and `max_seconds` |
+| 422 | `clip_too_short`, `clip_too_long` | The decoded clip is shorter or longer than the limits (2 and 60 s by default); the response adds `duration_s`, `min_seconds` and `max_seconds` |
 | 422 | `unreadable` | Neither `soundfile` nor ffmpeg can decode the file |
 | 422 | `no_speech` | Less than 1 s of speech is left after edge silence is trimmed |
 | 422 | (FastAPI validation) | No `file` field in the form |
@@ -94,8 +94,8 @@ Every error is JSON with an `error` code and a readable `message`.
 A 2.3 s clip and a 35 s clip, as returned by the service:
 
 ```json
-{"error": "clip_too_short", "message": "This clip is 2.3 s long. Please upload a clip between 4 and 30 seconds.", "duration_s": 2.3, "min_seconds": 4.0, "max_seconds": 30.0}
-{"error": "clip_too_long", "message": "This clip is 35.0 s long. Please upload a clip between 4 and 30 seconds.", "duration_s": 35.0, "min_seconds": 4.0, "max_seconds": 30.0}
+{"error": "clip_too_short", "message": "This clip is 1.4 s long. Please upload a clip between 2 and 60 seconds.", "duration_s": 1.4, "min_seconds": 2.0, "max_seconds": 60.0}
+{"error": "clip_too_long", "message": "This clip is 65.0 s long. Please upload a clip between 2 and 60 seconds.", "duration_s": 65.0, "min_seconds": 2.0, "max_seconds": 60.0}
 ```
 
 The daily limit, as returned once it is used up:
@@ -168,7 +168,7 @@ plot = client.predict(handle_file("app/examples/fake_mms_hi.wav"), api_name="/ex
 # {'type': 'matplotlib', 'plot': 'data:image/webp;base64,...', ...}
 ```
 
-A clip outside 4 to 30 s raises `gradio_client.exceptions.AppError` with the message `This clip is 2.3 s long. Please upload a clip between 4 and 30 seconds.`; the web app shows the same message.
+A clip outside the limits raises `gradio_client.exceptions.AppError` with the message `This clip is 1.4 s long. Please upload a clip between 2 and 60 seconds.`; the web app shows the same message.
 
 ### curl
 
@@ -201,7 +201,7 @@ An input that cannot be scored ends with `event: error` and the message. The ful
 
 The bot is off until two environment variables are set on the service. Without them the route answers 503 `telegram_not_configured`; a request without the right `X-Telegram-Bot-Api-Secret-Token` header gets 403 `wrong_secret`.
 
-When it is on, a voice note, an audio file or an audio document gets a reply "Analysing your clip…", then the verdict, `p_fake`, the uncertain band and the note "A score is not proof that a recording is fake." A clip outside 4 to 30 s gets the same length message as the web app, and a text message gets a short help text. Updates are handled once each (by `update_id`), and the route always answers 200 to Telegram so that it does not resend an update.
+When it is on, a voice note, an audio file or an audio document gets a reply "Analysing your clip…", then the verdict, `p_fake`, the uncertain band and the note "A score is not proof that a recording is fake." A clip outside the length limits gets the same length message as the web app, and a text message gets a short help text. Updates are handled once each (by `update_id`), and the route always answers 200 to Telegram so that it does not resend an update.
 
 To turn it on:
 
@@ -239,7 +239,7 @@ The server never logs the token.
 | Limit | Value |
 | --- | --- |
 | Formats | wav, mp3, m4a, ogg (also Telegram voice notes, ogg/opus); anything `soundfile` reads, and the rest through ffmpeg |
-| Length | 4 to 30 s of decoded audio, both ends included (`limits` in `configs/deploy.yaml`, used by every route); at least 1 s of speech after edge silence is trimmed |
+| Length | 2 to 60 s of decoded audio by default, both ends included, on every route. Set `MIN_CLIP_SECONDS` and `MAX_CLIP_SECONDS` on the service to change it without a rebuild (the defaults are `limits` in `configs/deploy.yaml`; the minimum can't go below 1 s); at least 1 s of speech after edge silence is trimmed |
 | File size | 20 MB (also the Bot API download limit) |
 | Channels and sample rate | Any; converted to mono 16 kHz |
 | Daily limit | `DAILY_REQUEST_LIMIT` scored clips per container per UTC day (300 on the service), shared by `/api/predict`, the Gradio app and Telegram. Clips rejected for their type or length are not counted; `/health` is not counted |

@@ -66,7 +66,7 @@ The app runs on Google Cloud Run: <https://deepfake-voice-detector-360982786159.
 | Resources | 2 vCPU, 4 GiB memory per container, startup CPU boost |
 | Scaling | 0 to 2 containers, at most 4 requests at a time per container, session affinity; with no traffic the service scales to zero (min-instances 0), so the next request waits for a cold start |
 | Image | `python:3.11-slim`, ffmpeg, CPU build of PyTorch, `requirements-app.txt`; the F-01 checkpoint (1.26 GB) and its config are downloaded from the Hugging Face Hub when the image is built, so a new container reads them from disk |
-| Inputs | wav, mp3, m4a or ogg (or a microphone recording, or a Telegram voice note), 4 to 30 s of decoded audio |
+| Inputs | wav, mp3, m4a or ogg (or a microphone recording, or a Telegram voice note), 2 to 60 s of decoded audio by default (`MIN_CLIP_SECONDS`, `MAX_CLIP_SECONDS`) |
 | Outputs | Verdict (likely real, uncertain, likely AI-generated), `p_fake`, the decision threshold, the uncertain band, audio length, processing time; a saliency plot on request |
 | Cold start | A new container takes 43 to 55 s from start to ready (4 starts in the service logs: about 15 to 18 s to load F-01 from the image, 13 to 19 s for one warm-up pass, the rest for the container and imports). A request that arrives when the service has scaled to zero waits for this, then for its own scoring |
 | Warm request | `/api/predict`, request to response: 5.3 s for a 5.7 s clip, 6.8 to 7.1 s for a 6.9 s clip, 11.0 s for a 10 s clip, 36.2 s for a 30 s clip. `/api/explain` (saliency) takes 13.5 s, 24.0 s and 79.1 s for the 5.7, 10 and 30 s clips |
@@ -87,7 +87,16 @@ gcloud builds submit --region asia-south1 --config cloudbuild.yaml \
 gcloud run deploy deepfake-voice-detector --region asia-south1 \
   --image asia-south1-docker.pkg.dev/<project>/cloud-run-source-deploy/deepfake-voice-detector:latest \
   --memory 4Gi --cpu 2 --cpu-boost --min-instances 0 --max-instances 2 --concurrency 4 --timeout 300 \
-  --session-affinity --allow-unauthenticated --port 8080 --set-env-vars DAILY_REQUEST_LIMIT=300
+  --session-affinity --allow-unauthenticated --port 8080 \
+  --set-env-vars DAILY_REQUEST_LIMIT=300,MIN_CLIP_SECONDS=2,MAX_CLIP_SECONDS=60
+```
+
+The clip length limits and the daily limit can be changed on the running service without a rebuild; Cloud Run
+starts a new revision with the new values:
+
+```bash
+gcloud run services update deepfake-voice-detector --region asia-south1 \
+  --update-env-vars MIN_CLIP_SECONDS=2,MAX_CLIP_SECONDS=60
 ```
 
 The `Dockerfile` orders its layers from least to most often changed: system packages, Python packages, the model weights at a fixed commit of the model repository (`MODEL_REVISION` build argument), and the code last. `cloudbuild.yaml` builds with BuildKit and `--cache-from` the previous image, so a change to the code rebuilds only the last layers: after a one-line change to `app/server.py` the build took 1 min 24 s and the deploy 1 min. A full build takes 6 min 15 s (6.5 to 7 min with `--source`, and about 10 min for the whole `gcloud run deploy --source` command). `gcloud run deploy --source .` (one command, Cloud Build with the same `Dockerfile` but no layer cache) also works.
@@ -134,7 +143,7 @@ Deployment threshold of F-01 (Milestone 6, `notebooks/Milestone-6/01_threshold_s
 - New voice-cloning generators are the main weakness: at the deployment threshold 47.8% of held-out IndicF5 fakes are missed.
 - The false-alarm rate differs by source: 0.18% on held-out Kathbath speakers, 4.51% on In-the-Wild, 11.71% on ASVspoof, although the target on development data was 5%.
 - Scores of real speech sit very close to 0, so the thresholds are small numbers (0.00094 to 0.00346) and their position depends on the five-decimal rounding of the stored predictions.
-- Clips under 2 s are less reliable (Milestone 5, Section 7.3), so the app accepts 4 to 30 s.
+- Clips under 2 s are less reliable (Milestone 5, Section 7.3), so the app accepts 2 to 60 s by default. A 60 s clip takes about a minute on `/api/predict` and a few minutes on `/api/explain` on the 2 vCPU service.
 - The free CPU target of 5 s per 10 s clip is not met in fp32.
 
 ## 6. Future Work and Contact

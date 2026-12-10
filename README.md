@@ -8,7 +8,7 @@ A detector that tells whether a speech clip is spoken by a **real person** or **
 
 **Live app:** <https://deepfake-voice-detector-360982786159.asia-south1.run.app>
 
-The detector runs on Google Cloud Run (region asia-south1). Open the link, go to the **Examples** tab and click a clip, or upload or record your own speech (wav, mp3, m4a or ogg, 4 to 30 s) in **Check a clip**. No account or API key is needed. The service scales to zero when idle, so the first request after a quiet period also waits for a container to start (43 to 55 s in the service logs); later requests take 5 to 7 s for the example clips.
+The detector runs on Google Cloud Run (region asia-south1). Open the link, go to the **Examples** tab and click a clip, or upload or record your own speech (wav, mp3, m4a or ogg, 2 to 60 s) in **Check a clip**. No account or API key is needed. The service scales to zero when idle, so the first request after a quiet period also waits for a container to start (43 to 55 s in the service logs); later requests take 5 to 7 s for the example clips.
 
 From the command line:
 
@@ -47,7 +47,7 @@ Step-by-step use with screenshots: [`docs/user_guide.md`](docs/user_guide.md). H
 
 AI tools can copy a voice from a few seconds of audio, and cloned voices are used in scam calls. Most detectors are trained and tested on English only. This project builds and evaluates a detector for three Indian languages and English, on new speakers, new voice-generation tools, phone-quality audio and real-world recordings.
 
-- **Input:** one speech recording, 4 to 30 s, any sample rate or channel count.
+- **Input:** one speech recording, 2 to 60 s (configurable), any sample rate or channel count.
 - **Output:** a verdict in three bands (likely real, uncertain, likely AI-generated), the fake probability `p_fake`, the threshold used and, on request, a saliency plot that shows where the score is most sensitive.
 - **Model:** XLS-R 300M (a self-supervised multilingual speech encoder) fine-tuned with mean pooling and a linear head; release F-01.
 - **Threshold:** chosen at 5% false alarms on speaker-split development data, with its miss and false-alarm rates measured on held-out speakers (Milestone 6).
@@ -107,19 +107,25 @@ At the deployment threshold (`p_fake` ≥ 0.00106), on held-out speakers: In-the
 | ffmpeg | Optional: m4a decoding falls back to the `imageio-ffmpeg` binary |
 
 ```bash
-python3.11 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt        # everything (training, evaluation, notebooks); or: make setup
-pip install -r requirements-app.txt    # only the app (pinned, CPU build of PyTorch)
-python -m unittest discover -s tests   # or: make test; about 2 min on a CPU, no data or GPU needed
+make setup                             # .venv with Python 3.11, both requirement files, CPU PyTorch
+make test                              # about 2 min on a CPU, no data or GPU needed
 ```
 
-With `uv`: `uv venv --python 3.11 && uv pip install -r requirements.txt`.
+`make setup` needs `python3.11` on the `PATH`; otherwise give its path with `make setup BOOTSTRAP_PYTHON=/path/to/python3.11`. Without `make`:
+
+```bash
+python3.11 -m venv .venv && source .venv/bin/activate
+PIP_EXTRA_INDEX_URL=https://download.pytorch.org/whl/cpu pip install -r requirements.txt -r requirements-app.txt
+python -m unittest discover -s tests
+```
+
+Both requirement files are needed for the tests (`requirements-app.txt` adds Gradio and FastAPI). The extra index gives the CPU build of PyTorch; without it pip downloads the much larger CUDA build on Linux. With `uv`: `uv venv --python 3.11 && uv pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt -r requirements-app.txt`.
 
 ### Makefile and Pipeline Script
 
 | Command | What it does |
 | --- | --- |
-| `make setup` | Create the environment and install `requirements.txt` |
+| `make setup` | Create `.venv` with Python 3.11 and install both requirement files (CPU PyTorch) |
 | `make test` | Run the unit tests |
 | `make data` | Download the data manifest from the Hugging Face Hub |
 | `make weights` | Download the six released checkpoints into `checkpoints/<run>/best.pt` |
@@ -216,7 +222,7 @@ Independent verification of these steps: [`REPRODUCIBILITY.md`](REPRODUCIBILITY.
 | Endpoints | `POST /api/predict` and `POST /api/explain` (REST, OpenAPI page at `/docs`), `/gradio_api/call/predict` and `/gradio_api/call/explain` (Gradio), `GET /health`, `POST /telegram/webhook`; see [`docs/api_doc.md`](docs/api_doc.md) |
 | Hugging Face Space | Prepared (`app/build_space.py`) but not used: the free CPU tier does not host Gradio Spaces |
 | Start-up | Cloud Run container start to ready 43 to 55 s; local start 15 s with cached weights (the first local start downloads 1.26 GB) |
-| Limits | 4 to 30 s of audio per clip; 300 scored clips per container per UTC day (`DAILY_REQUEST_LIMIT`); Gradio calls queued one at a time per container; CPU fp32 about 1 s per second of audio on 2 threads |
+| Limits | 2 to 60 s of audio per clip by default (`MIN_CLIP_SECONDS`, `MAX_CLIP_SECONDS`); 300 scored clips per container per UTC day (`DAILY_REQUEST_LIMIT`); Gradio calls queued one at a time per container; CPU fp32 about 1 s per second of audio on 2 threads |
 
 ## Project Structure
 
@@ -256,7 +262,7 @@ Independent verification of these steps: [`REPRODUCIBILITY.md`](REPRODUCIBILITY.
 | The first start of the app takes minutes | It downloads 1.26 GB of weights once; later starts read the Hugging Face cache (`~/.cache/huggingface`) |
 | `401` or `403` when downloading weights | Only for a private copy of the model: set `HF_TOKEN` in `.env` or run `hf auth login` |
 | `Could not read the audio file` | Use wav, mp3, ogg, flac or m4a; for m4a without a system ffmpeg, check that `imageio-ffmpeg` is installed |
-| `This clip is N s long. Please upload a clip between 4 and 30 seconds.` | Cut or re-record the clip to 4 to 30 s (the REST API answers HTTP 422 `clip_too_short` or `clip_too_long`) |
+| `This clip is N s long. Please upload a clip between 2 and 60 seconds.` | Cut or re-record the clip to 2 to 60 s (the REST API answers HTTP 422 `clip_too_short` or `clip_too_long`) |
 | `Less than 1 s of speech is left after trimming silence` | The clip is nearly silent; record speech |
 | `Daily limit reached, please try again tomorrow.` (HTTP 429 on the API) | The service has scored its daily number of clips; the count resets at 00:00 UTC. Locally, set `DAILY_REQUEST_LIMIT=0` |
 | A verdict takes 10 s or more | CPU fp32 is about 1 s per second of audio on 2 threads; set `APP_THREADS` to the number of cores, or `APP_QUANTIZE=1` (faster, can move borderline scores) |
