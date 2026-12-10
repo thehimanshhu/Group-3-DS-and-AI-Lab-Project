@@ -364,5 +364,6 @@ async def telegram_webhook(request: Request):
     return {"ok": True}
 
 
-# The Gradio app goes last: routes added above take precedence over its catch-all mount at "/".
+# The Gradio app goes last: routes added above take precedence over its catch-all mount at "/" (so /docs, /health
+# and /api/... are never shadowed by it).
 app = gr.mount_gradio_app(app, ui.build(), path="/")
