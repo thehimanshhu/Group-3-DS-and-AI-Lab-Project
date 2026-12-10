@@ -8,12 +8,13 @@ Run from the repository root:
 Routes:
     /                    the Gradio app of app/app.py (its /gradio_api/... endpoints work as before)
     GET  /healthz        {"status": "ok", "model": "F-01", "requests_today": ..., "daily_limit": ...}
-    POST /api/predict    multipart upload "file" (wav, mp3, m4a or ogg; 1 to 60 s) -> verdict and p_fake as JSON
+    POST /api/predict    multipart upload "file" (wav, mp3, m4a or ogg; 4 to 30 s) -> verdict and p_fake as JSON
     POST /telegram/webhook   Telegram Bot API updates (only when TELEGRAM_BOT_TOKEN is set)
 
 The model is loaded once, when app/app.py is imported, and shared by all three. Environment variables, on top of
 the ones app/app.py reads:
-    DAILY_REQUEST_LIMIT      scored clips per container per UTC day, over all routes (default 300; 0 = no limit)
+    DAILY_REQUEST_LIMIT      scored clips per container per UTC day, over all routes (default 300; 0 = no limit).
+                             A clip rejected for its length or format is not counted.
     TELEGRAM_BOT_TOKEN       token from @BotFather; without it the webhook answers 503
     TELEGRAM_WEBHOOK_SECRET  must match the X-Telegram-Bot-Api-Secret-Token header (set with setWebhook)
 """
@@ -42,7 +43,7 @@ from src.inference import AudioError, check_wave, prepare  # noqa: E402
 log = logging.getLogger("server")
 logging.getLogger("httpx").setLevel(logging.WARNING)  # httpx logs request URLs, and Bot API URLs hold the token
 
-SETTINGS, MAX_SECONDS = ui.SETTINGS, ui.MAX_SECONDS
+SETTINGS, LIMITS = ui.SETTINGS, ui.LIMITS  # (min_seconds, max_seconds) from configs/deploy.yaml
 MODEL_NAME = SETTINGS["model"]["run"]
 FORMATS = {".wav", ".mp3", ".m4a", ".ogg", ".oga", ".opus"}
 MAX_BYTES = 20 * 1024 * 1024  # also the Bot API download limit
@@ -94,9 +95,8 @@ def _counted_load(audio_path):
 ui._load = _counted_load
 
 
-def score_bytes(data):
-    """Raw file bytes -> the API result. Raises AudioError for clips the model cannot score."""
-    wave = prepare(data, MAX_SECONDS)
+def score(wave):
+    """Preprocessed audio (from prepare) -> the API result."""
     start = time.time()
     result = check_wave(ui.SCORER, wave, SETTINGS)
     return {"verdict": result["verdict"], "p_fake": round(result["p_fake"], 6), "threshold": result["threshold"],
@@ -108,8 +108,16 @@ app = FastAPI(title="Indic deepfake voice detector", docs_url="/api/docs", redoc
               openapi_url="/api/openapi.json")
 
 
-def error(status, message):
-    return JSONResponse({"error": message}, status_code=status)
+def error(status, code, message, **extra):
+    return JSONResponse({"error": code, "message": message, **extra}, status_code=status)
+
+
+def audio_error(exc):
+    """422 for a clip that cannot be scored; length errors also carry the measured length and the limits."""
+    extra = {}
+    if exc.code in ("clip_too_short", "clip_too_long"):
+        extra = {"duration_s": exc.duration_s, "min_seconds": LIMITS[0], "max_seconds": LIMITS[1]}
+    return error(422, exc.code, str(exc), **extra)
 
 
 @app.get("/healthz")
@@ -121,26 +129,27 @@ def healthz():
 def predict(file: UploadFile = File(...)):
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in FORMATS:
-        return error(415, f"Unsupported file type '{suffix or 'none'}'. Send wav, mp3, m4a or ogg.")
+        return error(415, "unsupported_type", f"Unsupported file type '{suffix or 'none'}'. Send wav, mp3, m4a or ogg.")
     data = file.file.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
-        return error(413, f"The file is larger than {MAX_BYTES // 2**20} MB.")
+        return error(413, "file_too_large", f"The file is larger than {MAX_BYTES // 2**20} MB.")
     if not data:
-        return error(400, "The file is empty.")
-    if not LIMIT.take():
-        return error(429, LIMIT_MESSAGE)
+        return error(400, "empty_file", "The file is empty.")
     try:
-        return score_bytes(data)
+        wave = prepare(data, LIMITS)
     except AudioError as exc:
-        return error(422, str(exc))
+        return audio_error(exc)
+    if not LIMIT.take():  # only clips that will be scored are counted
+        return error(429, "daily_limit_reached", LIMIT_MESSAGE, daily_limit=LIMIT.limit)
+    return score(wave)
 
 
 # Telegram ---------------------------------------------------------------------------------------------------------
 
 SEEN = deque(maxlen=1000)  # update ids already handled (Telegram resends an update when the reply is slow)
 _seen_lock = threading.Lock()
-HELP = ("Send me a voice note or an audio file (English, Hindi, Tamil or Telugu; 1 to 60 s) and I will say whether "
-        "the voice is likely real or AI-generated. " + NOT_PROOF)
+HELP = (f"Send me a voice note or an audio file (English, Hindi, Tamil or Telugu; {LIMITS[0]:g} to {LIMITS[1]:g} s) "
+        "and I will say whether the voice is likely real or AI-generated. " + NOT_PROOF)
 
 
 def _first_time(update_id):
@@ -197,16 +206,20 @@ def handle_update(bot, update):
     if size and size > MAX_BYTES:
         bot.send(chat, f"The file is larger than {MAX_BYTES // 2**20} MB, the Bot API download limit.")
         return
-    if not LIMIT.take():
-        bot.send(chat, LIMIT_MESSAGE)
-        return
     reply_to = message.get("message_id")
+    if LIMIT.limit and LIMIT.today() >= LIMIT.limit:
+        bot.send(chat, LIMIT_MESSAGE, reply_to)
+        return
     bot.send(chat, "Analysing your clip…", reply_to)
     try:
-        result = score_bytes(bot.download(file_id))  # src.preprocess.decode falls back to ffmpeg (ogg/opus, m4a)
+        wave = prepare(bot.download(file_id), LIMITS)  # src.preprocess.decode falls back to ffmpeg (ogg/opus, m4a)
     except AudioError as exc:
         bot.send(chat, str(exc), reply_to)
         return
+    if not LIMIT.take():
+        bot.send(chat, LIMIT_MESSAGE, reply_to)
+        return
+    result = score(wave)
     band = result["uncertain_band"]
     bot.send(chat, f"Verdict: {result['verdict']}\np_fake = {result['p_fake']:.5f} (uncertain between {band[0]} "
                    f"and {band[1]}; model {result['model']}, {result['duration_s']} s of speech)\n\n{NOT_PROOF}",
@@ -217,14 +230,14 @@ def handle_update(bot, update):
 async def telegram_webhook(request: Request):
     token, secret = os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_WEBHOOK_SECRET")
     if not token or not secret:
-        return error(503, "The Telegram bot is not configured on this server.")
+        return error(503, "telegram_not_configured", "The Telegram bot is not configured on this server.")
     header = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
     if not hmac.compare_digest(header.encode(), secret.encode()):
-        return error(403, "Wrong secret token.")
+        return error(403, "wrong_secret", "Wrong secret token.")
     try:
         update = await request.json()
     except ValueError:
-        return error(400, "The body is not JSON.")
+        return error(400, "bad_request", "The body is not JSON.")
     if not isinstance(update, dict) or not _first_time(update.get("update_id")):
         return {"ok": True}
     try:

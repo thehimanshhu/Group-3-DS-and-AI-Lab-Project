@@ -48,5 +48,5 @@ heldout:
     real_clips: 3000
     fake_clips: 3000
 limits:
-  min_seconds: 1.0
-  max_seconds: 60.0
+  min_seconds: 4.0
+  max_seconds: 30.0

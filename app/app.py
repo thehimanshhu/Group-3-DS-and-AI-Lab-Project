@@ -33,11 +33,11 @@ import numpy as np  # noqa: E402
 import torch  # noqa: E402
 
 from src.explain import saliency  # noqa: E402
-from src.inference import AudioError, check_wave, load_detector, load_settings, prepare  # noqa: E402
+from src.inference import AudioError, check_wave, length_limits, load_detector, load_settings, prepare  # noqa: E402
 
 SETTINGS = load_settings(ROOT / "configs" / "deploy.yaml")
 THRESHOLD = SETTINGS["threshold"]
-MAX_SECONDS = SETTINGS["limits"]["max_seconds"]
+MIN_SECONDS, MAX_SECONDS = LIMITS = length_limits(SETTINGS)  # length of the decoded clip, both ends included
 EXAMPLES = HERE / "examples"
 QUANTIZE = os.environ.get("APP_QUANTIZE", "0") == "1"
 if os.environ.get("APP_THREADS"):
@@ -55,7 +55,7 @@ def _load(audio_path):
     if not audio_path:
         raise gr.Error("Upload or record a clip first.")
     try:
-        return prepare(Path(audio_path).read_bytes(), MAX_SECONDS)
+        return prepare(Path(audio_path).read_bytes(), LIMITS)
     except AudioError as error:
         raise gr.Error(str(error)) from error
 
@@ -134,8 +134,9 @@ speech are very close to 0, so the thresholds are small numbers. Rates on held-o
 - New voice-cloning systems are the weak point: on held-out speakers, about a third of the fakes from our unseen
   generators are missed, most of them from IndicF5.
 - False alarms vary by source (from under 1% on Indian-language speech to about 12% on ASVspoof English).
-- Clips under 2 s are less reliable. Only real vs synthetic is judged: no speaker identity, no scam detection.
-- Recordings longer than {MAX_SECONDS:.0f} s are rejected; less than 1 s of speech after trimming is rejected.
+- Only real vs synthetic is judged: no speaker identity, no scam detection.
+- Clips must be {MIN_SECONDS:g} to {MAX_SECONDS:g} s long (measured after decoding, before silence is trimmed);
+  shorter or longer clips are rejected with a message, as are clips with less than 1 s of speech after trimming.
 
 ## Licences
 
@@ -157,8 +158,9 @@ EXAMPLE_ROWS = [
 def build():
     with gr.Blocks(title="Indic deepfake voice detector") as demo:
         gr.Markdown("# Deepfake voice detection for Indian languages\n"
-                    "Upload or record speech (English, Hindi, Tamil or Telugu; wav, mp3, m4a or ogg; 1 to "
-                    f"{MAX_SECONDS:.0f} s). The model returns a verdict, `p_fake` and, on request, a saliency plot.")
+                    "Upload or record speech (English, Hindi, Tamil or Telugu; wav, mp3, m4a or ogg; "
+                    f"{MIN_SECONDS:g} to {MAX_SECONDS:g} s). The model returns a verdict, `p_fake` and, on request, "
+                    "a saliency plot.")
         with gr.Tab("Check a clip"):
             audio = gr.Audio(sources=["upload", "microphone"], type="filepath", label="Recording")
             with gr.Row():

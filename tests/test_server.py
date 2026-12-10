@@ -72,16 +72,30 @@ class ServerTests(unittest.TestCase):
         self.assertIn("processing_seconds", body)
 
     def test_predict_errors(self):
-        cases = [(upload(self.clip, "clip.txt"), 415, "Unsupported"),
-                 (upload(wav_bytes(*tone(0.5))), 422, "Less than 1 s"),
-                 (upload(wav_bytes(*tone(61.0, sample_rate=8000, silence=0))), 422, "limit is 60 s"),
-                 (upload(b"not audio at all"), 422, "Could not read"),
-                 (upload(b""), 400, "empty")]
-        for files, status, text in cases:
+        cases = [(upload(self.clip, "clip.txt"), 415, "unsupported_type"),
+                 (upload(b"not audio at all"), 422, "unreadable"),
+                 (upload(wav_bytes(*tone(0.5, silence=2.0))), 422, "no_speech"),
+                 (upload(b""), 400, "empty_file")]
+        for files, status, code in cases:
             response = self.client.post("/api/predict", files=files)
-            self.assertEqual(response.status_code, status, text)
-            self.assertIn(text, response.json()["error"])
+            self.assertEqual(response.status_code, status, code)
+            self.assertEqual(response.json()["error"], code)
+            self.assertTrue(response.json()["message"])
         self.assertEqual(self.client.post("/api/predict").status_code, 422)  # no file field
+
+    def test_predict_length_limits(self):
+        cases = [(tone(2.0, silence=0.15), "clip_too_short", 2.3),
+                 (tone(30.05, sample_rate=8000, silence=0), "clip_too_long", 30.05)]
+        for audio, code, seconds in cases:
+            response = self.client.post("/api/predict", files=upload(wav_bytes(*audio)))
+            self.assertEqual(response.status_code, 422)
+            body = response.json()
+            self.assertEqual({k: body[k] for k in ("error", "duration_s", "min_seconds", "max_seconds")},
+                             {"error": code, "duration_s": seconds, "min_seconds": 4.0, "max_seconds": 30.0})
+            self.assertIn("Please upload a clip between 4 and 30 seconds.", body["message"])
+        for audio in (tone(4.0, silence=0), tone(30.0, sample_rate=8000, silence=0)):  # both limits are accepted
+            self.assertEqual(self.client.post("/api/predict", files=upload(wav_bytes(*audio))).status_code, 200)
+        self.assertEqual(server.LIMIT.today(), 2)  # rejected clips are not counted
 
     def test_daily_limit_on_the_api(self):
         server.LIMIT.limit = 2
@@ -93,14 +107,18 @@ class ServerTests(unittest.TestCase):
 
     def test_daily_limit_on_the_gradio_functions(self):
         server.LIMIT.limit = 1
-        with tempfile.NamedTemporaryFile(suffix=".wav") as tmp:
-            tmp.write(self.clip)
-            tmp.flush()
-            server.ui.check(tmp.name)
+        with tempfile.TemporaryDirectory() as folder:
+            good, short = Path(folder, "good.wav"), Path(folder, "short.wav")
+            good.write_bytes(self.clip)
+            short.write_bytes(wav_bytes(*tone(2.0, silence=0.15)))
+            with self.assertRaisesRegex(gr.Error, "This clip is 2.3 s long. Please upload a clip between 4 and 30"):
+                server.ui.check(str(short))
+            self.assertEqual(server.LIMIT.today(), 0)  # not counted
+            server.ui.check(str(good))
             with self.assertRaisesRegex(gr.Error, "Daily limit"):
-                server.ui.check(tmp.name)
+                server.ui.check(str(good))
             with self.assertRaisesRegex(gr.Error, "Daily limit"):
-                server.ui.explain(tmp.name)
+                server.ui.explain(str(good))
 
     def test_webhook_needs_a_token(self):
         with mock.patch.dict(os.environ, {"TELEGRAM_BOT_TOKEN": "", "TELEGRAM_WEBHOOK_SECRET": ""}):
@@ -134,6 +152,12 @@ class ServerTests(unittest.TestCase):
         self.assertTrue(server.LIMIT.take())
         server.handle_update(bot, {"message": {"chat": {"id": 1}, "audio": {"file_id": "f"}}})
         self.assertEqual(bot.sent[-1], "Daily limit reached, please try again tomorrow.")
+
+    def test_telegram_length_limits(self):
+        bot = Bot(wav_bytes(*tone(30.05, sample_rate=8000, silence=0)))
+        server.handle_update(bot, {"message": {"chat": {"id": 1}, "voice": {"file_id": "f"}}})
+        self.assertEqual(bot.sent[-1], "This clip is 30.1 s long. Please upload a clip between 4 and 30 seconds.")
+        self.assertEqual(server.LIMIT.today(), 0)
 
 
 if __name__ == "__main__":

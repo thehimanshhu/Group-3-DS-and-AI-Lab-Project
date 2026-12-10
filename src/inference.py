@@ -30,7 +30,21 @@ VERDICTS = ("likely real", "uncertain", "likely AI-generated")
 
 
 class AudioError(ValueError):
-    """The recording cannot be scored (too short, too long or unreadable); the message is shown to the user."""
+    """The recording cannot be scored; the message is shown to the user.
+
+    code: clip_too_short, clip_too_long (the decoded clip is outside the length limits), unreadable or no_speech.
+    duration_s: length of the decoded clip, when it could be decoded.
+    """
+
+    def __init__(self, message, code="unreadable", duration_s=None):
+        super().__init__(message)
+        self.code, self.duration_s = code, duration_s
+
+
+def length_limits(settings=None):
+    """(min_seconds, max_seconds) of a clip, from configs/deploy.yaml: the one place the limits are set."""
+    limits = (settings or load_settings()).get("limits", {})
+    return float(limits.get("min_seconds", 4.0)), float(limits.get("max_seconds", 30.0))
 
 
 def load_settings(path=DEFAULT_SETTINGS):
@@ -52,18 +66,25 @@ def load_detector(settings, device="cpu", quantize=False, token=None):
     return model
 
 
-def prepare(data, max_seconds=60.0):
-    """Raw file bytes -> preprocessed float32 audio at 16 kHz. Raises AudioError with a readable message."""
+def prepare(data, limits=None):
+    """Raw file bytes -> preprocessed float32 audio at 16 kHz. Raises AudioError with a readable message.
+
+    limits: (min_seconds, max_seconds) of the decoded clip, both included; default from configs/deploy.yaml.
+    """
+    min_seconds, max_seconds = limits or length_limits()
     try:
         audio, sr = decode(data)
     except Exception as error:  # noqa: BLE001  (any decoder failure is a bad upload)
         raise AudioError(f"Could not read the audio file ({type(error).__name__}).") from error
-    seconds = len(audio) / sr if sr else 0
-    if seconds > max_seconds:
-        raise AudioError(f"The recording is {seconds:.0f} s long; the limit is {max_seconds:.0f} s. Please cut it.")
+    seconds = len(audio) / sr if sr else 0.0
+    if not min_seconds <= seconds <= max_seconds:
+        code = "clip_too_short" if seconds < min_seconds else "clip_too_long"
+        raise AudioError(f"This clip is {seconds:.1f} s long. Please upload a clip between {min_seconds:g} and "
+                         f"{max_seconds:g} seconds.", code, round(seconds, 2))
     wave = preprocess(data)
     if wave is None:
-        raise AudioError(f"Less than {MIN_SECONDS:.0f} s of speech is left after trimming silence.")
+        raise AudioError(f"Less than {MIN_SECONDS:.0f} s of speech is left after trimming silence.", "no_speech",
+                         round(seconds, 2))
     return wave
 
 
@@ -92,7 +113,7 @@ def check_wave(model, wave, settings, device="cpu"):
 
 def check_bytes(model, data, settings, device="cpu"):
     """Raw file bytes -> result dict (verdict, p_fake, threshold, ...)."""
-    return check_wave(model, prepare(data, settings.get("limits", {}).get("max_seconds", 60.0)), settings, device)
+    return check_wave(model, prepare(data, length_limits(settings)), settings, device)
 
 
 def wav_bytes(wave, sample_rate=TARGET_SR):

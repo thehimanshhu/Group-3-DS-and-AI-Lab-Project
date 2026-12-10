@@ -21,7 +21,7 @@ TINY = {"name": "tiny", "freeze_feature_encoder": True, "freeze_transformer_laye
         "dropout": 0.1}
 SETTINGS = {"model": {"run": "tiny"}, "scoring": {"window_seconds": 4.0},
             "threshold": {"decision": 0.5, "uncertain_low": 0.3, "uncertain_high": 0.7},
-            "limits": {"min_seconds": 1.0, "max_seconds": 60.0}}
+            "limits": {"min_seconds": 4.0, "max_seconds": 30.0}}
 
 
 def tone(seconds, sample_rate=22050, silence=0.5):
@@ -60,12 +60,24 @@ class InferenceTests(unittest.TestCase):
         self.assertEqual(verdict(0.7, threshold), "likely AI-generated")
 
     def test_rejects_short_long_and_unreadable_files(self):
-        with self.assertRaisesRegex(AudioError, "Less than 1 s"):
-            prepare(wav_bytes(*tone(0.5)))
-        with self.assertRaisesRegex(AudioError, "limit is 60 s"):
-            prepare(wav_bytes(*tone(61.0, sample_rate=8000, silence=0)))
-        with self.assertRaisesRegex(AudioError, "Could not read"):
+        cases = [(tone(2.0, silence=0.15), "clip_too_short",
+                  "This clip is 2.3 s long. Please upload a clip between 4 and 30 seconds."),
+                 (tone(3.99, silence=0), "clip_too_short", "between 4 and 30 seconds"),
+                 (tone(30.05, sample_rate=8000, silence=0), "clip_too_long", "This clip is 30.1 s long"),
+                 (tone(61.0, sample_rate=8000, silence=0), "clip_too_long", "between 4 and 30 seconds"),
+                 (tone(0.5, silence=2.0), "no_speech", "Less than 1 s")]
+        for audio, code, message in cases:
+            with self.assertRaisesRegex(AudioError, message) as raised:
+                prepare(wav_bytes(*audio))
+            self.assertEqual(raised.exception.code, code)
+        self.assertAlmostEqual(raised.exception.duration_s, 4.5)
+        with self.assertRaisesRegex(AudioError, "Could not read") as raised:
             prepare(b"not audio at all")
+        self.assertEqual(raised.exception.code, "unreadable")
+
+    def test_accepts_the_length_limits(self):
+        self.assertIsNotNone(prepare(wav_bytes(*tone(4.0, silence=0))))
+        self.assertIsNotNone(prepare(wav_bytes(*tone(30.0, sample_rate=8000, silence=0))))
 
     def test_deploy_settings_are_consistent(self):
         settings = load_settings()
@@ -73,6 +85,7 @@ class InferenceTests(unittest.TestCase):
         self.assertLessEqual(t["uncertain_low"], t["decision"])
         self.assertLessEqual(t["decision"], t["uncertain_high"])
         self.assertEqual(settings["model"]["run"], "F-01")
+        self.assertEqual((settings["limits"]["min_seconds"], settings["limits"]["max_seconds"]), (4.0, 30.0))
 
 
 if __name__ == "__main__":
