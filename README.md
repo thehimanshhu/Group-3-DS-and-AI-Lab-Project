@@ -107,19 +107,25 @@ At the deployment threshold (`p_fake` ≥ 0.00106), on held-out speakers: In-the
 | ffmpeg | Optional: m4a decoding falls back to the `imageio-ffmpeg` binary |
 
 ```bash
-python3.11 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt        # everything (training, evaluation, notebooks); or: make setup
-pip install -r requirements-app.txt    # only the app (pinned, CPU build of PyTorch)
-python -m unittest discover -s tests   # or: make test; about 2 min on a CPU, no data or GPU needed
+make setup                             # .venv with Python 3.11, both requirement files, CPU PyTorch
+make test                              # about 2 min on a CPU, no data or GPU needed
 ```
 
-With `uv`: `uv venv --python 3.11 && uv pip install -r requirements.txt`.
+`make setup` needs `python3.11` on the `PATH`; otherwise give its path with `make setup BOOTSTRAP_PYTHON=/path/to/python3.11`. Without `make`:
+
+```bash
+python3.11 -m venv .venv && source .venv/bin/activate
+PIP_EXTRA_INDEX_URL=https://download.pytorch.org/whl/cpu pip install -r requirements.txt -r requirements-app.txt
+python -m unittest discover -s tests
+```
+
+Both requirement files are needed for the tests (`requirements-app.txt` adds Gradio and FastAPI). The extra index gives the CPU build of PyTorch; without it pip downloads the much larger CUDA build on Linux. With `uv`: `uv venv --python 3.11 && uv pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt -r requirements-app.txt`.
 
 ### Makefile and Pipeline Script
 
 | Command | What it does |
 | --- | --- |
-| `make setup` | Create the environment and install `requirements.txt` |
+| `make setup` | Create `.venv` with Python 3.11 and install both requirement files (CPU PyTorch) |
 | `make test` | Run the unit tests |
 | `make data` | Download the data manifest from the Hugging Face Hub |
 | `make weights` | Download the six released checkpoints into `checkpoints/<run>/best.pt` |
