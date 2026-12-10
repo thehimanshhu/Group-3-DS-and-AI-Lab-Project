@@ -1,0 +1,37 @@
+{
+  "schema_version": "1.0",
+  "call_id": "example-001",
+  "label": "scam",
+  "scam_type": "bank_impersonation",
+  "hard_negative": false,
+  "suspicious_segments": [
+    {
+      "start_ms": 500,
+      "end_ms": 4200,
+      "indicator": "urgency_threats_or_pressure"
+    },
+    {
+      "start_ms": 6400,
+      "end_ms": 10500,
+      "indicator": "credential_request"
+    }
+  ],
+  "reference_transcript": "This is your bank. You must verify your account immediately. How do I know this is really the bank? Do not call the number on your card. Read me the code we just sent.",
+  "reference_speaker_turns": [
+    {
+      "speaker": "A",
+      "start_ms": 500,
+      "end_ms": 4200
+    },
+    {
+      "speaker": "B",
+      "start_ms": 4500,
+      "end_ms": 6100
+    },
+    {
+      "speaker": "A",
+      "start_ms": 6400,
+      "end_ms": 10500
+    }
+  ]
+}
