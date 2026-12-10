@@ -742,6 +742,8 @@ The reviewers' request for a scam-call extension was delivered as a separate app
 
 On request ("Check voices"), the app sends each speaker's turns to our detector's `/api/predict` endpoint and shows a verdict per clip. Turns shorter than 4 s or flagged as overlapping speech are skipped, and turns longer than 30 s are split. The voice verdicts do not change the scam rating: the two answer different questions. The app needs its own API keys for the transcription and language-model services (`ASSEMBLYAI_API_KEY` and `OPENCODE_API_KEY` in `bonus/.env`), has its own locked `uv` environment and command-line scripts, and its tests run on mocked providers without keys. It sends audio and transcripts to third-party services, so it should be used only with synthetic or consented recordings. It has been checked on a scripted example call and with the mocked tests only; its scam-risk accuracy has not been measured.
 
+The bonus app is hosted separately from the detector, as a free web service on Render (<https://scam-call-review.onrender.com/>), defined by `render.yaml` at the repository root. Because every analysed call uses the paid transcription and language-model services, the hosted app asks for a password (`APP_PASSWORD`, compared in constant time) before it accepts an upload. The password and both API keys are set in Render's dashboard and are not stored in the repository; reviewers receive the password with the submission. On the free plan the service sleeps after 15 minutes without traffic and takes about a minute to wake.
+
 ### 6.10 Deployment Limitations
 
 The deployment is a small, free-to-run service and inherits the limits of that choice. A request after an idle period waits 43 to 55 s for a container to start. A verdict for a 10 s clip takes about 11 s, saliency for a 30 s clip about 80 s, and the service scores at most 600 clips a day across two containers. The deployed threshold is the one measured in Section 5.11, so its false-alarm rate differs by source (0.17% to 11.71% on the held-out sets), and the service cannot detect a scam, verify a speaker or listen to a live call.
@@ -825,6 +827,7 @@ _Table 32: Project links._
 | API documentation (OpenAPI) | <https://deepfake-voice-detector-360982786159.asia-south1.run.app/api/docs> |
 | Model weights and data manifest | <https://huggingface.co/TarikaHedaoo/indic-deepfake-voice-detection> |
 | Telegram bot | <https://t.me/DSAIGroup3VoiceBot> (`@DSAIGroup3VoiceBot`) |
+| Bonus scam-call review app | <https://scam-call-review.onrender.com/> (password-protected; the password is given with the submission) |
 | Demo video, detector (2 min 20 s) | <https://github.com/thehimanshhu/Group-3-DS-and-AI-Lab-Project/blob/main/assets/screencasts/gradio_app.mp4> |
 | Demo video, bonus scam-call app (90 s) | <https://github.com/thehimanshhu/Group-3-DS-and-AI-Lab-Project/blob/main/assets/screencasts/scam_detection.mp4> |
 | Milestone reports | `milestones/Milestone-1/` to `milestones/Milestone-6/` in the repository |

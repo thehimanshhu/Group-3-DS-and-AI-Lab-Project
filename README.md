@@ -363,6 +363,7 @@ Full lists: [`docs/overview.md`](docs/overview.md) and [`docs/technical_doc.md`]
 - **App:** [`app/app.py`](app/app.py), scoring helper [`src/inference.py`](src/inference.py), deployment settings [`configs/deploy.yaml`](configs/deploy.yaml)
 - **Threshold rework:** [`01_threshold_selection.ipynb`](notebooks/Milestone-6/01_threshold_selection.ipynb): speaker split of In-the-Wild, ASVspoof and the unseen-generator set, thresholds at fixed false-alarm rates, leave-one-generator-out, cross-domain recalibration; results in `results/milestone6_*.csv`
 - **Docs:** [`docs/`](docs/) (overview, technical doc, user guide, API, licences)
+- **Bonus, two-speaker scam-call review:** [`bonus/`](bonus/README.md), live at <https://scam-call-review.onrender.com/>. It is password-protected because it uses paid transcription and LLM APIs; reviewers get the password with the submission, others can contact the team.
 
 ## Team
 
