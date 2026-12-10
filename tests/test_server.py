@@ -60,6 +60,12 @@ class ServerTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.json(), {"status": "ok", "model": "F-01", "requests_today": 0, "daily_limit": 0})
 
+    def test_docs_redirect(self):
+        for path in ("/docs", "/redoc"):
+            response = self.client.get(path, follow_redirects=False)
+            self.assertEqual((response.status_code, response.headers["location"]), (307, "/api/docs"))
+        self.assertEqual(self.client.get("/api/docs").status_code, 200)
+
     def test_predict(self):
         response = self.client.post("/api/predict", files=upload(self.clip))
         self.assertEqual(response.status_code, 200, response.text)

@@ -7,6 +7,7 @@ Run from the repository root:
 
 Routes:
     /                    the Gradio app of app/app.py (its /gradio_api/... endpoints work as before)
+    GET  /api/docs       OpenAPI page for the REST routes (/docs and /redoc redirect to it)
     GET  /health         {"status": "ok", "model": "F-01", "requests_today": ..., "daily_limit": ...}
                          (also /healthz, which works locally; Cloud Run reserves paths ending in z)
     POST /api/predict    multipart upload "file" (wav, mp3, m4a or ogg; 4 to 30 s) -> verdict and p_fake as JSON
@@ -37,7 +38,7 @@ import httpx  # noqa: E402
 import numpy as np  # noqa: E402
 from fastapi import FastAPI, File, Request, UploadFile  # noqa: E402
 from fastapi.concurrency import run_in_threadpool  # noqa: E402
-from fastapi.responses import JSONResponse  # noqa: E402
+from fastapi.responses import JSONResponse, RedirectResponse  # noqa: E402
 
 from app import app as ui  # noqa: E402  (loads the model)
 from src.inference import AudioError, check_wave, prepare  # noqa: E402
@@ -130,6 +131,13 @@ def audio_error(exc):
     if exc.code in ("clip_too_short", "clip_too_long"):
         extra = {"duration_s": exc.duration_s, "min_seconds": LIMITS[0], "max_seconds": LIMITS[1]}
     return error(422, exc.code, str(exc), **extra)
+
+
+@app.get("/docs", include_in_schema=False)
+@app.get("/redoc", include_in_schema=False)
+def docs_redirect():
+    """The usual FastAPI documentation addresses; the page itself is at /api/docs, out of the Gradio app's way."""
+    return RedirectResponse("/api/docs", status_code=307)
 
 
 @app.get("/health")
