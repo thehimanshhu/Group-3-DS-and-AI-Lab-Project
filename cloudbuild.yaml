@@ -13,5 +13,6 @@ steps:
            "-t", "${_IMAGE}:latest", "-t", "${_IMAGE}:${BUILD_ID}", "."]
 images: ["${_IMAGE}:latest", "${_IMAGE}:${BUILD_ID}"]
 options:
+  dynamicSubstitutions: true
   logging: CLOUD_LOGGING_ONLY
 timeout: 1800s
