@@ -292,32 +292,31 @@ Full lists: [`docs/overview.md`](docs/overview.md) and [`docs/technical_doc.md`]
 | 5 | [Evaluation & analysis](milestones/Milestone-5/Milestone-5.md) | 26 Nov | Done |
 | 6 | [Deployment & documentation](milestones/Milestone-6/Milestone-6.md) | 10 Dec | Done |
 
-## Milestone 6: Deployment and Documentation
+## Milestone 1: Problem Definition and Literature Review
 
-- **Report:** [Milestone-6.md](milestones/Milestone-6/Milestone-6.md) · [Worklog](milestones/Milestone-6/worklog.md)
-- **Final project report:** [PDF](docs/final_report/final_report.pdf) · [Markdown](docs/final_report/final_report.md)
-- **App:** [`app/app.py`](app/app.py), scoring helper [`src/inference.py`](src/inference.py), deployment settings [`configs/deploy.yaml`](configs/deploy.yaml)
-- **Threshold rework:** [`01_threshold_selection.ipynb`](notebooks/Milestone-6/01_threshold_selection.ipynb): speaker split of In-the-Wild, ASVspoof and the unseen-generator set, thresholds at fixed false-alarm rates, leave-one-generator-out, cross-domain recalibration; results in `results/milestone6_*.csv`
-- **Docs:** [`docs/`](docs/) (overview, technical doc, user guide, API, licences)
+- **Report:** [Milestone-1.md](milestones/Milestone-1/Milestone-1.md) · [Presentation](milestones/Milestone-1/Milestone-1-presentation.pdf) · [Worklog](milestones/Milestone-1/worklog.md)
+- **Content:** the problem and its stakeholders, measurable targets (EER on each test protocol, the demo), the scope, and a review of datasets, detectors and baselines.
 
-## Milestone 5: Evaluation and Analysis
+## Milestone 2: Dataset Identification and Preparation
 
-- **Report:** [Milestone-5.md](milestones/Milestone-5/Milestone-5.md) · [Presentation](milestones/Milestone-5/Milestone-5-presentation.pdf) · [Worklog](milestones/Milestone-5/worklog.md) · [AI usage disclosure](AI-usage-disclosure.md)
-- **Model weights and data manifest:** [Hugging Face Hub](https://huggingface.co/TarikaHedaoo/indic-deepfake-voice-detection) (final, default and baseline models; CC-BY-NC-4.0)
+- **Report:** [Milestone-2.md](milestones/Milestone-2/Milestone-2.md) · [Presentation](milestones/Milestone-2/Milestone-2-presentation.pdf) · [Worklog](milestones/Milestone-2/worklog.md)
 - **Notebooks** (saved with their outputs):
-  - [`01_full_test_sets.ipynb`](notebooks/Milestone-5/01_full_test_sets.ipynb): the full test sets (118,295 clips), merged manifest and leakage checks
-  - [`02_errors_and_calibration.ipynb`](notebooks/Milestone-5/02_errors_and_calibration.ipynb): metrics at the validation threshold, ROC/DET curves, operating points, errors by generator, attack, language, duration and speaker, calibration, onset check
-  - [`03_configurations_and_sweeps.ipynb`](notebooks/Milestone-5/03_configurations_and_sweeps.ipynb): Holm correction of the sweep comparisons, seed spread, default vs final config, sweep checkpoints on test
-  - [`error_analysis.ipynb`](notebooks/Milestone-5/error_analysis.ipynb): qualitative results, threshold transfer, quiet-frame analysis, full-set onset check
-- **Results:** per-clip scores on the full test sets in `results/<run>/predictions_full.csv.gz` and metrics in `results_full.json`; summary tables in `results/milestone5_*.csv`.
+  - [`IndicSynth_notebook.ipynb`](notebooks/Milestone-2/IndicSynth_notebook.ipynb), [`ASVspoof_notebook.ipynb`](notebooks/Milestone-2/ASVspoof_notebook.ipynb), [`InTheWild_notebook.ipynb`](notebooks/Milestone-2/InTheWild_notebook.ipynb): exploratory analysis of the source datasets
+  - [`generate_fakes_kaggle.ipynb`](notebooks/Milestone-2/generate_fakes_kaggle.ipynb) and the runs [`generate_fakes_parler_run.ipynb`](notebooks/Milestone-2/generate_fakes_parler_run.ipynb), [`generate_fakes_indicf5_run.ipynb`](notebooks/Milestone-2/generate_fakes_indicf5_run.ipynb), [`generate_fakes_mms_run.ipynb`](notebooks/Milestone-2/generate_fakes_mms_run.ipynb): our generated fake speech (Indic Parler-TTS, IndicF5, MMS-TTS)
+  - [`GeneratedSet_EDA_notebook.ipynb`](notebooks/Milestone-2/GeneratedSet_EDA_notebook.ipynb): exploratory analysis of the generated set
 
-**To reproduce the evaluation:**
+## Milestone 3: Model Architecture and Pipeline Check
+
+- **Report:** [Milestone-3.md](milestones/Milestone-3/Milestone-3.md) · [Presentation](milestones/Milestone-3/Milestone-3-presentation.pdf) · [Worklog](milestones/Milestone-3/worklog.md)
+- **Notebooks** (saved with their outputs):
+  - [`01_data_preparation.ipynb`](notebooks/Milestone-3/01_data_preparation.ipynb): builds the seeded 3,018-clip subset, preprocessing, manifest and leakage checks
+  - [`02_pipeline_check.ipynb`](notebooks/Milestone-3/02_pipeline_check.ipynb): XLS-R 300M + classification head, one training epoch, inference and evaluation; outputs in [`run_outputs/`](notebooks/Milestone-3/run_outputs/)
+
+**To reproduce the run:**
 
 1. `pip install -r requirements.txt`
-2. Get the weights from the Hugging Face release, and the audio by rebuilding it with the data notebooks of Milestones 4 and 5 (or ask for access to the Kaggle dataset `dsai-group3-m4-data`, version 4).
-3. Score: `python -m src.score F-01 --full --data <data folder> [<folder with the full English sets>] --checkpoints <folder with F-01/best.pt> --out <output folder>` (about 46 min on 2 × T4), or push a script from [`kaggle/m5-scoring/`](kaggle/m5-scoring/).
-4. Run the Milestone-5 notebooks on the saved predictions (CPU only).
-5. Tests: `python -m unittest discover -s tests -p 'test_*.py'`
+2. Optional: rebuild the subset by running `01_data_preparation.ipynb` (needs access to the gated `ai4bharat/Kathbath` on Hugging Face; about 40 minutes).
+3. Run `02_pipeline_check.ipynb` on Kaggle with a T4 GPU and internet on, with the subset dataset attached as input. The audio isn't stored in this repository; see [`data/README.md`](data/README.md) for access.
 
 ## Milestone 4: Model Training
 
@@ -338,18 +337,32 @@ Full lists: [`docs/overview.md`](docs/overview.md) and [`docs/technical_doc.md`]
 4. Score: `python -m src.score F-01 --data <data folder> --checkpoints <folder with F-01/best.pt> --out <output folder>`, then run `03_training_and_evaluation.ipynb`.
 5. Tests: `python -m unittest discover -s tests -p 'test_*.py'`
 
-## Milestone 3: Model Architecture and Pipeline Check
+## Milestone 5: Evaluation and Analysis
 
-- **Report:** [Milestone-3.md](milestones/Milestone-3/Milestone-3.md) · [Presentation](milestones/Milestone-3/Milestone-3-presentation.pdf) · [Worklog](milestones/Milestone-3/worklog.md)
+- **Report:** [Milestone-5.md](milestones/Milestone-5/Milestone-5.md) · [Presentation](milestones/Milestone-5/Milestone-5-presentation.pdf) · [Worklog](milestones/Milestone-5/worklog.md) · [AI usage disclosure](AI-usage-disclosure.md)
+- **Model weights and data manifest:** [Hugging Face Hub](https://huggingface.co/TarikaHedaoo/indic-deepfake-voice-detection) (final, default and baseline models; CC-BY-NC-4.0)
 - **Notebooks** (saved with their outputs):
-  - [`01_data_preparation.ipynb`](notebooks/Milestone-3/01_data_preparation.ipynb): builds the seeded 3,018-clip subset, preprocessing, manifest and leakage checks
-  - [`02_pipeline_check.ipynb`](notebooks/Milestone-3/02_pipeline_check.ipynb): XLS-R 300M + classification head, one training epoch, inference and evaluation; outputs in [`run_outputs/`](notebooks/Milestone-3/run_outputs/)
+  - [`01_full_test_sets.ipynb`](notebooks/Milestone-5/01_full_test_sets.ipynb): the full test sets (118,295 clips), merged manifest and leakage checks
+  - [`02_errors_and_calibration.ipynb`](notebooks/Milestone-5/02_errors_and_calibration.ipynb): metrics at the validation threshold, ROC/DET curves, operating points, errors by generator, attack, language, duration and speaker, calibration, onset check
+  - [`03_configurations_and_sweeps.ipynb`](notebooks/Milestone-5/03_configurations_and_sweeps.ipynb): Holm correction of the sweep comparisons, seed spread, default vs final config, sweep checkpoints on test
+  - [`error_analysis.ipynb`](notebooks/Milestone-5/error_analysis.ipynb): qualitative results, threshold transfer, quiet-frame analysis, full-set onset check
+- **Results:** per-clip scores on the full test sets in `results/<run>/predictions_full.csv.gz` and metrics in `results_full.json`; summary tables in `results/milestone5_*.csv`.
 
-**To reproduce the run:**
+**To reproduce the evaluation:**
 
 1. `pip install -r requirements.txt`
-2. Optional: rebuild the subset by running `01_data_preparation.ipynb` (needs access to the gated `ai4bharat/Kathbath` on Hugging Face; about 40 minutes).
-3. Run `02_pipeline_check.ipynb` on Kaggle with a T4 GPU and internet on, with the subset dataset attached as input. The audio isn't stored in this repository; see [`data/README.md`](data/README.md) for access.
+2. Get the weights from the Hugging Face release, and the audio by rebuilding it with the data notebooks of Milestones 4 and 5 (or ask for access to the Kaggle dataset `dsai-group3-m4-data`, version 4).
+3. Score: `python -m src.score F-01 --full --data <data folder> [<folder with the full English sets>] --checkpoints <folder with F-01/best.pt> --out <output folder>` (about 46 min on 2 × T4), or push a script from [`kaggle/m5-scoring/`](kaggle/m5-scoring/).
+4. Run the Milestone-5 notebooks on the saved predictions (CPU only).
+5. Tests: `python -m unittest discover -s tests -p 'test_*.py'`
+
+## Milestone 6: Deployment and Documentation
+
+- **Report:** [Milestone-6.md](milestones/Milestone-6/Milestone-6.md) · [Worklog](milestones/Milestone-6/worklog.md)
+- **Final project report:** [PDF](docs/final_report/final_report.pdf) · [Markdown](docs/final_report/final_report.md)
+- **App:** [`app/app.py`](app/app.py), scoring helper [`src/inference.py`](src/inference.py), deployment settings [`configs/deploy.yaml`](configs/deploy.yaml)
+- **Threshold rework:** [`01_threshold_selection.ipynb`](notebooks/Milestone-6/01_threshold_selection.ipynb): speaker split of In-the-Wild, ASVspoof and the unseen-generator set, thresholds at fixed false-alarm rates, leave-one-generator-out, cross-domain recalibration; results in `results/milestone6_*.csv`
+- **Docs:** [`docs/`](docs/) (overview, technical doc, user guide, API, licences)
 
 ## Team
 
