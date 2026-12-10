@@ -79,7 +79,11 @@ def check(audio_path):
 def explain(audio_path):
     """Waveform with the saliency (gradient of p_fake with respect to the input, smoothed over 20 ms)."""
     wave = _load(audio_path)
-    weights = saliency(MODEL, wave, "cpu")
+    return saliency_figure(wave, saliency(MODEL, wave, "cpu"))
+
+
+def saliency_figure(wave, weights):
+    """The plot of the Show saliency button (also returned by the REST route /api/explain?format=png)."""
     t = np.arange(len(wave)) / 16000
     fig, ax = plt.subplots(figsize=(10, 3.2), layout="constrained")
     ax.plot(t, wave, color="#9aa4b1", lw=0.5, label="waveform (after preprocessing)")

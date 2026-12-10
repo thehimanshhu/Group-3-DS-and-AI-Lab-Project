@@ -11,6 +11,7 @@ Routes:
     GET  /health         {"status": "ok", "model": "F-01", "requests_today": ..., "daily_limit": ...}
                          (also /healthz, which works locally; Cloud Run reserves paths ending in z)
     POST /api/predict    multipart upload "file" (wav, mp3, m4a or ogg; 4 to 30 s) -> verdict and p_fake as JSON
+    POST /api/explain    the same upload -> verdict plus a saliency summary (JSON), or the figure with ?format=png
     POST /telegram/webhook   Telegram Bot API updates (only when TELEGRAM_BOT_TOKEN is set)
 
 The model is loaded once, when app/app.py is imported, and shared by all three. Environment variables, on top of
@@ -22,6 +23,7 @@ the ones app/app.py reads:
 """
 import datetime
 import hmac
+import io
 import logging
 import os
 import sys
@@ -29,6 +31,7 @@ import threading
 import time
 from collections import deque
 from pathlib import Path
+from typing import Literal
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -36,14 +39,16 @@ sys.path.insert(0, str(ROOT))
 import gradio as gr  # noqa: E402
 import httpx  # noqa: E402
 import numpy as np  # noqa: E402
-from fastapi import FastAPI, File, Request, UploadFile  # noqa: E402
+from fastapi import FastAPI, File, Query, Request, UploadFile  # noqa: E402
 from fastapi.concurrency import run_in_threadpool  # noqa: E402
-from fastapi.responses import JSONResponse, RedirectResponse  # noqa: E402
+from fastapi.responses import JSONResponse, RedirectResponse, Response  # noqa: E402
 
-from app import app as ui  # noqa: E402  (loads the model)
-from app.api_models import (AudioErrorResponse, ClipLengthError, DailyLimitError, HealthResponse,  # noqa: E402
-                            PredictResponse, RequestError)
+from app import app as ui  # noqa: E402  (loads the model; sets the Agg backend of matplotlib)
+from app.api_models import (AudioErrorResponse, ClipLengthError, DailyLimitError, ExplainResponse,  # noqa: E402
+                            HealthResponse, PredictResponse, RequestError)
+from src.explain import saliency, summarise  # noqa: E402
 from src.inference import AudioError, check_wave, prepare  # noqa: E402
+from matplotlib import pyplot as plt  # noqa: E402  (after app.app)
 
 log = logging.getLogger("server")
 logging.getLogger("httpx").setLevel(logging.WARNING)  # httpx logs request URLs, and Bot API URLs hold the token
@@ -149,18 +154,35 @@ def healthz():
     return {"status": "ok", "model": MODEL_NAME, "requests_today": LIMIT.today(), "daily_limit": LIMIT.limit}
 
 
-PREDICT_DESCRIPTION = f"""Upload one speech recording as the multipart form field `file` and get a verdict on whether
-the voice is real or AI-generated.
-
-- Formats: wav, mp3, m4a or ogg (also `.oga` and `.opus`), at most 20 MB. Any sample rate or channel count.
+UPLOAD_RULES = f"""- Formats: wav, mp3, m4a or ogg (also `.oga` and `.opus`), at most 20 MB, sent as the multipart
+  form field `file`. Any sample rate or channel count.
 - Length: {LIMITS[0]:g} to {LIMITS[1]:g} s of decoded audio, both ends included; otherwise HTTP 422 with the measured
   length.
 - Daily limit: `DAILY_REQUEST_LIMIT` scored clips per container per UTC day (300 on the public service), shared with
   the web app and the Telegram bot; beyond it HTTP 429. Rejected clips are not counted.
 
-Languages: trained and tested on English, Hindi, Tamil and Telugu. A score is not proof that a recording is fake.
+Languages: trained and tested on English, Hindi, Tamil and Telugu. A score is not proof that a recording is fake."""
+
+PREDICT_DESCRIPTION = f"""Upload one speech recording and get a verdict on whether the voice is real or AI-generated.
+
+{UPLOAD_RULES}
 
     curl -F file=@clip.wav <base URL>/api/predict
+"""
+
+EXPLAIN_DESCRIPTION = f"""The verdict of `/api/predict` plus a saliency map: the gradient of `p_fake` with respect
+to the input samples, smoothed over 20 ms, which shows where in the clip the score is most sensitive. It is not proof
+of where a fake is. The same computation as the Show saliency button of the web app.
+
+Slower than `/api/predict`, because the gradients are computed on the CPU: on the public service (2 vCPU) a 10 s
+clip took 25 s and a 30 s clip 76 s, against 13 s and 34 s for `/api/predict`.
+
+With `format=png` the response is the waveform and saliency figure as a PNG image instead of JSON.
+
+{UPLOAD_RULES}
+
+    curl -F file=@clip.wav <base URL>/api/explain
+    curl -F file=@clip.wav "<base URL>/api/explain?format=png" -o saliency.png
 """
 
 
@@ -169,39 +191,73 @@ def _example(model):
                                                                        ["examples"][0]}}}
 
 
-@app.post("/api/predict", response_model=PredictResponse, summary="Is this voice real or AI-generated?",
-          description=PREDICT_DESCRIPTION,
-          responses={200: {"description": "The verdict"},
-                     400: {**_example(RequestError), "description": "Empty file (`empty_file`)"},
-                     413: {**_example(RequestError), "description": "File larger than 20 MB (`file_too_large`)"},
-                     415: {**_example(RequestError), "description": "Not wav, mp3, m4a or ogg (`unsupported_type`)"},
-                     422: {"model": ClipLengthError | AudioErrorResponse,
-                           "description": f"Clip shorter than {LIMITS[0]:g} s or longer than {LIMITS[1]:g} s "
-                                          "(`clip_too_short`, `clip_too_long`), not decodable (`unreadable`) or "
-                                          "silent (`no_speech`). A request without the `file` field gets FastAPI's "
-                                          "validation error with status 422",
-                           "content": {"application/json": {"examples": {
-                               "clip_too_short": {"value": ClipLengthError.model_config["json_schema_extra"]
-                                                  ["examples"][0]},
-                               "unreadable": {"value": AudioErrorResponse.model_config["json_schema_extra"]
-                                              ["examples"][0]}}}}},
-                     429: {**_example(DailyLimitError), "description": "Daily limit used up (`daily_limit_reached`)"}})
-def predict(file: UploadFile = File(..., description="The recording: wav, mp3, m4a or ogg, 4 to 30 s")):
+ERROR_RESPONSES = {
+    400: {**_example(RequestError), "description": "Empty file (`empty_file`)"},
+    413: {**_example(RequestError), "description": "File larger than 20 MB (`file_too_large`)"},
+    415: {**_example(RequestError), "description": "Not wav, mp3, m4a or ogg (`unsupported_type`)"},
+    422: {"model": ClipLengthError | AudioErrorResponse,
+          "description": f"Clip shorter than {LIMITS[0]:g} s or longer than {LIMITS[1]:g} s (`clip_too_short`, "
+                         "`clip_too_long`), not decodable (`unreadable`) or silent (`no_speech`). A request without "
+                         "the `file` field gets FastAPI's validation error with status 422",
+          "content": {"application/json": {"examples": {
+              "clip_too_short": {"value": ClipLengthError.model_config["json_schema_extra"]["examples"][0]},
+              "unreadable": {"value": AudioErrorResponse.model_config["json_schema_extra"]["examples"][0]}}}}},
+    429: {**_example(DailyLimitError), "description": "Daily limit used up (`daily_limit_reached`)"},
+}
+UPLOAD = File(..., description="The recording: wav, mp3, m4a or ogg, 4 to 30 s")
+
+
+def accept(file):
+    """Checks an upload and counts it. Returns (preprocessed audio, None) or (None, the error response)."""
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in FORMATS:
-        return error(415, "unsupported_type", f"Unsupported file type '{suffix or 'none'}'. Send wav, mp3, m4a or ogg.")
+        return None, error(415, "unsupported_type", f"Unsupported file type '{suffix or 'none'}'. "
+                                                    "Send wav, mp3, m4a or ogg.")
     data = file.file.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
-        return error(413, "file_too_large", f"The file is larger than {MAX_BYTES // 2**20} MB.")
+        return None, error(413, "file_too_large", f"The file is larger than {MAX_BYTES // 2**20} MB.")
     if not data:
-        return error(400, "empty_file", "The file is empty.")
+        return None, error(400, "empty_file", "The file is empty.")
     try:
         wave = prepare(data, LIMITS)
     except AudioError as exc:
-        return audio_error(exc)
+        return None, audio_error(exc)
     if not LIMIT.take():  # only clips that will be scored are counted
-        return error(429, "daily_limit_reached", LIMIT_MESSAGE, limit=LIMIT.limit)
-    return score(wave)
+        return None, error(429, "daily_limit_reached", LIMIT_MESSAGE, limit=LIMIT.limit)
+    return wave, None
+
+
+@app.post("/api/predict", response_model=PredictResponse, summary="Is this voice real or AI-generated?",
+          description=PREDICT_DESCRIPTION, responses={200: {"description": "The verdict"}, **ERROR_RESPONSES})
+def predict(file: UploadFile = UPLOAD):
+    wave, rejected = accept(file)
+    return rejected or score(wave)
+
+
+@app.post("/api/explain", response_model=ExplainResponse, summary="Verdict plus where the score is most sensitive",
+          description=EXPLAIN_DESCRIPTION,
+          responses={200: {"description": "The verdict and the saliency summary (JSON), or the figure (PNG) with "
+                                          "`format=png`",
+                           "content": {"image/png": {"schema": {"type": "string", "format": "binary"}}}},
+                     **ERROR_RESPONSES})
+def explain(file: UploadFile = UPLOAD,
+            format: Literal["json", "png"] = Query("json", description="json (default) or png for the figure")):
+    wave, rejected = accept(file)
+    if rejected:
+        return rejected
+    start = time.time()
+    weights = saliency(ui.MODEL, wave, "cpu")  # the fp32 model: int8 layers have no gradients
+    if format == "png":
+        figure = ui.saliency_figure(wave, weights)
+        buffer = io.BytesIO()
+        figure.savefig(buffer, format="png", dpi=120)
+        plt.close(figure)
+        return Response(buffer.getvalue(), media_type="image/png")
+    result = score(wave)
+    result.pop("uncertain_band")
+    result["saliency"] = summarise(weights)
+    result["processing_seconds"] = round(time.time() - start, 2)
+    return result
 
 
 # Telegram ---------------------------------------------------------------------------------------------------------

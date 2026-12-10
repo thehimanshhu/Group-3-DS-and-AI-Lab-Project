@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import numpy as np
 import torch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -78,6 +79,9 @@ class ServerTests(unittest.TestCase):
         self.assertTrue(model["examples"])
         for status in ("400", "415", "422", "429"):
             self.assertIn(status, responses)
+        explain = schema["paths"]["/api/explain"]["post"]["responses"]["200"]["content"]
+        self.assertEqual(explain["application/json"]["schema"]["$ref"], "#/components/schemas/ExplainResponse")
+        self.assertIn("image/png", explain)
         for name in ("ClipLengthError", "DailyLimitError", "AudioErrorResponse", "RequestError", "HealthResponse"):
             self.assertIn(name, schema["components"]["schemas"])
         self.assertIn("4 to 30 s", schema["paths"]["/api/predict"]["post"]["description"])
@@ -119,6 +123,38 @@ class ServerTests(unittest.TestCase):
         for audio in (tone(4.0, silence=0), tone(30.0, sample_rate=8000, silence=0)):  # both limits are accepted
             self.assertEqual(self.client.post("/api/predict", files=upload(wav_bytes(*audio))).status_code, 200)
         self.assertEqual(server.LIMIT.today(), 2)  # rejected clips are not counted
+
+    def test_explain(self):
+        response = self.client.post("/api/explain", files=upload(self.clip))
+        self.assertEqual(response.status_code, 200, response.text)
+        body = response.json()
+        self.assertEqual(set(body), {"verdict", "p_fake", "threshold", "duration_s", "model", "processing_seconds",
+                                     "saliency"})
+        saliency = body["saliency"]
+        self.assertEqual(saliency["frame_seconds"], 0.05)
+        self.assertAlmostEqual(len(saliency["values"]) * 0.05, body["duration_s"], delta=0.05)
+        self.assertEqual(max(saliency["values"]), 1.0)
+        self.assertTrue(all(0 <= v <= 1 for v in saliency["values"]))
+        self.assertLessEqual(len(saliency["top_peaks_s"]), 3)
+        self.assertTrue(all(0 <= t <= body["duration_s"] for t in saliency["top_peaks_s"]))
+        self.assertAlmostEqual(sum(saliency["share_per_second"]), 1.0, delta=0.01)
+        self.assertEqual(len(saliency["share_per_second"]), int(np.ceil(body["duration_s"])))
+
+        png = self.client.post("/api/explain?format=png", files=upload(self.clip))
+        self.assertEqual(png.headers["content-type"], "image/png")
+        self.assertTrue(png.content.startswith(b"\x89PNG"))
+        self.assertEqual(server.LIMIT.today(), 2)
+
+    def test_explain_errors(self):
+        short = self.client.post("/api/explain", files=upload(wav_bytes(*tone(2.0, silence=0.15))))
+        self.assertEqual((short.status_code, short.json()["error"]), (422, "clip_too_short"))
+        long = self.client.post("/api/explain", files=upload(wav_bytes(*tone(30.05, sample_rate=8000, silence=0))))
+        self.assertEqual((long.status_code, long.json()["error"]), (422, "clip_too_long"))
+        self.assertEqual(self.client.post("/api/explain", files=upload(self.clip, "a.txt")).status_code, 415)
+        self.assertEqual(self.client.post("/api/explain?format=gif", files=upload(self.clip)).status_code, 422)
+        server.LIMIT.limit = 1
+        self.assertEqual(self.client.post("/api/explain", files=upload(self.clip)).status_code, 200)
+        self.assertEqual(self.client.post("/api/explain", files=upload(self.clip)).status_code, 429)
 
     def test_daily_limit_on_the_api(self):
         server.LIMIT.limit = 2
