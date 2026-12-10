@@ -2,9 +2,11 @@
 
     python -m unittest tests.test_inference -v
 """
+import os
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 import torch
@@ -12,8 +14,12 @@ import torch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+# The length checks below test the boundaries at 4 and 30 s, set through the run-time override
+# (the deployment defaults in configs/deploy.yaml are 2 and 60 s). Set before app/ is imported.
+os.environ["MIN_CLIP_SECONDS"], os.environ["MAX_CLIP_SECONDS"] = "4", "30"
+
 from src.evaluate import _score_clip  # noqa: E402
-from src.inference import AudioError, check_bytes, load_settings, prepare, verdict, wav_bytes  # noqa: E402
+from src.inference import AudioError, check_bytes, length_limits, load_settings, prepare, verdict, wav_bytes  # noqa: E402
 from src.model import build_model  # noqa: E402
 from src.preprocess import preprocess  # noqa: E402
 
@@ -85,7 +91,18 @@ class InferenceTests(unittest.TestCase):
         self.assertLessEqual(t["uncertain_low"], t["decision"])
         self.assertLessEqual(t["decision"], t["uncertain_high"])
         self.assertEqual(settings["model"]["run"], "F-01")
-        self.assertEqual((settings["limits"]["min_seconds"], settings["limits"]["max_seconds"]), (4.0, 30.0))
+        self.assertEqual((settings["limits"]["min_seconds"], settings["limits"]["max_seconds"]), (2.0, 60.0))
+
+    def test_length_limits_come_from_the_environment_when_set(self):
+        settings = {"limits": {"min_seconds": 2.0, "max_seconds": 60.0}}
+        with mock.patch.dict(os.environ, {"MIN_CLIP_SECONDS": "", "MAX_CLIP_SECONDS": ""}):
+            self.assertEqual(length_limits(settings), (2.0, 60.0))  # empty variables fall back to the config
+        with mock.patch.dict(os.environ, {"MIN_CLIP_SECONDS": "3", "MAX_CLIP_SECONDS": "45"}):
+            self.assertEqual(length_limits(settings), (3.0, 45.0))
+        for low, high in (("0.5", "60"), ("10", "5")):  # below what preprocessing keeps, or min above max
+            with mock.patch.dict(os.environ, {"MIN_CLIP_SECONDS": low, "MAX_CLIP_SECONDS": high}):
+                with self.assertRaises(ValueError):
+                    length_limits(settings)
 
 
 if __name__ == "__main__":

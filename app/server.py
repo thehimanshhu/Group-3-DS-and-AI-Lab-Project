@@ -10,13 +10,15 @@ Routes:
     GET  /api/docs       OpenAPI page for the REST routes (/docs and /redoc redirect to it)
     GET  /health         {"status": "ok", "model": "F-01", "requests_today": ..., "daily_limit": ...}
                          (also /healthz, which works locally; Cloud Run reserves paths ending in z)
-    POST /api/predict    multipart upload "file" (wav, mp3, m4a or ogg; 4 to 30 s) -> verdict and p_fake as JSON
+    POST /api/predict    multipart upload "file" (wav, mp3, m4a or ogg; 2 to 60 s by default) -> verdict and p_fake
     POST /api/explain    the same upload -> verdict plus a saliency summary (JSON), or the figure with ?format=png
     POST /telegram/webhook   Telegram Bot API updates (only when TELEGRAM_BOT_TOKEN is set)
 
 The model is loaded once, when app/app.py is imported, and shared by all three. Environment variables, on top of
 the ones app/app.py reads:
     DAILY_REQUEST_LIMIT      scored clips per container per UTC day, over all routes (default 300; 0 = no limit).
+    MIN_CLIP_SECONDS,        shortest and longest accepted clip in seconds (default 2 and 60, from
+    MAX_CLIP_SECONDS         configs/deploy.yaml); the minimum can't go below 1 s.
                              A clip rejected for its length or format is not counted.
     TELEGRAM_BOT_TOKEN       token from @BotFather; without it the webhook answers 503
     TELEGRAM_WEBHOOK_SECRET  must match the X-Telegram-Bot-Api-Secret-Token header (set with setWebhook)
@@ -204,7 +206,7 @@ ERROR_RESPONSES = {
               "unreadable": {"value": AudioErrorResponse.model_config["json_schema_extra"]["examples"][0]}}}}},
     429: {**_example(DailyLimitError), "description": "Daily limit used up (`daily_limit_reached`)"},
 }
-UPLOAD = File(..., description="The recording: wav, mp3, m4a or ogg, 4 to 30 s")
+UPLOAD = File(..., description=f"The recording: wav, mp3, m4a or ogg, {LIMITS[0]:g} to {LIMITS[1]:g} s")
 
 
 def accept(file):

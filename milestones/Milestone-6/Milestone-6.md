@@ -201,7 +201,7 @@ The app is built with Gradio (Abid et al., 2019).
 
 | Tab | Content |
 | --- | --- |
-| Check a clip | Upload (wav, mp3, m4a, ogg) or microphone, 4 to 30 s. Output: verdict band, `p_fake`, the decision threshold and band, audio length and processing time; a separate button computes the saliency plot over the waveform |
+| Check a clip | Upload (wav, mp3, m4a, ogg) or microphone, 2 to 60 s. Output: verdict band, `p_fake`, the decision threshold and band, audio length and processing time; a separate button computes the saliency plot over the waveform |
 | Examples | Six test clips that may be shared: two real Kathbath clips (CC BY 4.0) and four fakes from our generated set (MMS-TTS, Indic Parler-TTS, two IndicF5 clones), drawn with a fixed seed; one IndicF5 clip is a missed fake |
 | About | Model, preprocessing, thresholds and held-out rates, limitations ("a score is not proof that a recording is fake"), licences |
 
@@ -218,7 +218,7 @@ The plan was a Gradio Space on the free Hugging Face CPU tier. Creating it was r
 | URL | <https://deepfake-voice-detector-360982786159.asia-south1.run.app> |
 | Region and resources | asia-south1, 2 vCPU, 4 GiB per container, startup CPU boost |
 | Scaling | 0 to 2 containers, 4 concurrent requests per container, session affinity, scale to zero when idle, 300 s request timeout |
-| Accepted clips | 4 to 30 s of decoded audio on every route, set once in `configs/deploy.yaml`; shorter or longer clips get a message with the measured length (HTTP 422 on the REST API) |
+| Accepted clips | 2 to 60 s of decoded audio on every route by default, set in `configs/deploy.yaml` and overridable with `MIN_CLIP_SECONDS` and `MAX_CLIP_SECONDS` on the service; shorter or longer clips get a message with the measured length (HTTP 422 on the REST API) |
 | Daily limit | 300 scored clips per container per UTC day over all routes (`DAILY_REQUEST_LIMIT`); HTTP 429 or a message in the app beyond it |
 | Telegram | Built in and tested with a mocked Bot API; switched on by setting `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET` on the service and calling `setWebhook` ([`docs/api_doc.md`](../../docs/api_doc.md)) |
 

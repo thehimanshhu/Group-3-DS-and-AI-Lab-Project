@@ -69,8 +69,8 @@ class ExplainResponse(BaseModel):
 class ClipLengthError(BaseModel):
     model_config = ConfigDict(json_schema_extra={"examples": [
         {"error": "clip_too_short",
-         "message": "This clip is 2.3 s long. Please upload a clip between 4 and 30 seconds.",
-         "duration_s": 2.3, "min_seconds": 4.0, "max_seconds": 30.0},
+         "message": "This clip is 1.4 s long. Please upload a clip between 2 and 60 seconds.",
+         "duration_s": 1.4, "min_seconds": 2.0, "max_seconds": 60.0},
     ]})
 
     error: Literal["clip_too_short", "clip_too_long"]
