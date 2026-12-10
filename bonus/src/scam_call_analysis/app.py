@@ -1,6 +1,7 @@
 """Streamlit interface for reviewing scam-call risk evidence."""
 
 from html import escape
+import hmac
 import math
 import os
 from pathlib import Path
@@ -177,6 +178,29 @@ def missing_api_keys() -> list[str]:
         for name in ("ASSEMBLYAI_API_KEY", "OPENCODE_API_KEY")
         if not os.environ.get(name, "").strip()
     ]
+
+
+def password_matches(provided: str, expected: str) -> bool:
+    """Return True only when a non-empty expected password matches."""
+
+    return bool(expected) and hmac.compare_digest(provided, expected)
+
+
+def render_password_gate() -> bool:
+    """Block upload/analysis until APP_PASSWORD matches; open when unset."""
+
+    expected = os.environ.get("APP_PASSWORD", "")
+    if not expected:
+        return True
+    if st.session_state.get("password_authenticated"):
+        return True
+    entered = st.text_input("Password", type="password", key="app_password")
+    if password_matches(entered or "", expected):
+        st.session_state["password_authenticated"] = True
+        return True
+    if entered:
+        st.error("Incorrect password.")
+    return False
 
 
 def upload_extension(file_name: str) -> str:
@@ -601,6 +625,9 @@ def render() -> None:
     render_custom_styles()
     with st.container(width=1120):
         render_header()
+
+        if not render_password_gate():
+            return
 
         missing_keys = missing_api_keys()
         if missing_keys:

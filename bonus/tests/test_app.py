@@ -16,6 +16,11 @@ from scam_call_analysis.schemas import AnalysisResult, Evidence, Transcript
 APP_PATH = Path(app.__file__)
 
 
+@pytest.fixture(autouse=True)
+def no_app_password(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("APP_PASSWORD", raising=False)
+
+
 def wav_bytes(duration_seconds: float = 0.25) -> bytes:
     frame_rate = 8000
     frame_count = round(frame_rate * duration_seconds)
@@ -153,6 +158,42 @@ def test_app_warns_when_api_keys_are_missing(
     assert not at.exception
     assert "ASSEMBLYAI_API_KEY" in at.warning[0].value
     assert "OPENCODE_API_KEY" in at.warning[0].value
+
+
+def test_password_matches_requires_exact_nonempty_expected() -> None:
+    assert app.password_matches("secret", "secret")
+    assert not app.password_matches("wrong", "secret")
+    assert not app.password_matches("", "secret")
+    assert not app.password_matches("secret", "")
+
+
+def test_app_without_password_env_has_no_gate() -> None:
+    at = AppTest.from_file(APP_PATH).run()
+
+    assert not at.exception
+    assert not at.text_input
+    assert at.file_uploader
+
+
+def test_app_password_gate_blocks_upload_until_correct(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("APP_PASSWORD", "gate-secret")
+    at = AppTest.from_file(APP_PATH).run()
+
+    assert not at.exception
+    assert at.text_input(key="app_password")
+    assert not at.file_uploader
+
+    at.text_input(key="app_password").set_value("wrong").run()
+    assert not at.exception
+    assert not at.file_uploader
+    assert "Incorrect password" in at.error[0].value
+
+    at.text_input(key="app_password").set_value("gate-secret").run()
+    assert not at.exception
+    assert at.session_state["password_authenticated"] is True
+    assert at.file_uploader
 
 
 def test_app_renders_result_and_evidence_playback(

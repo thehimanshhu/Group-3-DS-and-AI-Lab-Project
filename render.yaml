@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: scam-call-review
+    runtime: python
+    plan: free
+    rootDir: bonus
+    buildCommand: uv sync --locked --no-dev
+    startCommand: uv run --locked --no-dev --no-sync streamlit run src/scam_call_analysis/app.py --server.port $PORT --server.address 0.0.0.0 --server.headless true
+    envVars:
+      - key: ASSEMBLYAI_API_KEY
+        sync: false
+      - key: OPENCODE_API_KEY
+        sync: false
+      - key: APP_PASSWORD
+        sync: false
