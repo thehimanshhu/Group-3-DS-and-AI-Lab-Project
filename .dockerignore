@@ -1,0 +1,18 @@
+# Only requirements-app.txt, src/, app/ and configs/ go into the image (see Dockerfile).
+.git
+.env
+**/__pycache__
+runs
+checkpoints
+data
+notebooks
+results
+assets
+milestones
+scratchpad
+kaggle
+docs
+tests
+temp
+*.pt
+*.ckpt
