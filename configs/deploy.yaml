@@ -47,6 +47,6 @@ heldout:
     false_alarm_pct: 0.5
     real_clips: 3000
     fake_clips: 3000
-limits:  # defaults; MIN_CLIP_SECONDS and MAX_CLIP_SECONDS override them at run time
+limits:
   min_seconds: 2.0
   max_seconds: 60.0

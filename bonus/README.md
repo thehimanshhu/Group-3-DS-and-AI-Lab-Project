@@ -2,6 +2,12 @@
 
 A Streamlit app for reviewing two-person English phone calls. It shows a speaker-labelled transcript, a scam-risk rating with timestamped evidence, and on-demand AI voice detection.
 
+## Demo video
+
+A 90-second screencast of a call review: transcript, scam-risk evidence, and per-turn AI voice checks.
+
+[Watch the demo (MP4, 90 s)](../assets/screencasts/scam_detection.mp4)
+
 ## Setup
 
 Install Python 3.11 or newer, [uv](https://docs.astral.sh/uv/), and [FFmpeg](https://ffmpeg.org/) with both `ffmpeg` and `ffprobe` on your `PATH`. From the group repository root:

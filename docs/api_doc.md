@@ -15,7 +15,7 @@ No API key is needed. The examples below were run against this URL. The same ser
 | `POST /api/explain` | Same upload; query `format=png` for an image | JSON verdict with a saliency summary, or the waveform and saliency figure as PNG |
 | `POST /gradio_api/call/predict` | Gradio call (see `gradio_client` and curl below) | `[verdict_html, p_fake, details]` |
 | `POST /gradio_api/call/explain` | Gradio call | A matplotlib plot (waveform with saliency), as a base64 WebP image |
-| `POST /telegram/webhook` | Telegram Bot API updates | Replies are sent to the Telegram chat; 503 until a bot is configured |
+| `POST /telegram/webhook` | Telegram Bot API updates | Replies are sent to the Telegram chat of [@DSAIGroup3VoiceBot](https://t.me/DSAIGroup3VoiceBot); 503 on a server without a bot token |
 | `GET /api/docs` | None | Interactive OpenAPI page for the REST routes, with the response models and examples (`/docs` and `/redoc` redirect here) |
 | `GET /` | None | The Gradio web app |
 
@@ -199,11 +199,11 @@ An input that cannot be scored ends with `event: error` and the message. The ful
 
 ## Telegram webhook: `POST /telegram/webhook`
 
-The bot is off until two environment variables are set on the service. Without them the route answers 503 `telegram_not_configured`; a request without the right `X-Telegram-Bot-Api-Secret-Token` header gets 403 `wrong_secret`.
+The public service runs the bot [@DSAIGroup3VoiceBot](https://t.me/DSAIGroup3VoiceBot). On a server without the two environment variables below, the route answers 503 `telegram_not_configured`; a request without the right `X-Telegram-Bot-Api-Secret-Token` header gets 403 `wrong_secret`.
 
-When it is on, a voice note, an audio file or an audio document gets a reply "Analysing your clip…", then the verdict, `p_fake`, the uncertain band and the note "A score is not proof that a recording is fake." A clip outside the length limits gets the same length message as the web app, and a text message gets a short help text. Updates are handled once each (by `update_id`), and the route always answers 200 to Telegram so that it does not resend an update.
+A voice note, an audio file or an audio document gets a reply "Analysing your clip…", then the verdict, `p_fake`, the uncertain band and the note "A score is not proof that a recording is fake." A clip outside the length limits gets the same length message as the web app, and a text message gets a short help text. Updates are handled once each (by `update_id`), and the route always answers 200 to Telegram so that it does not resend an update.
 
-To turn it on:
+To set it up on a new deployment, or after replacing the bot token:
 
 1. Create a bot with @BotFather in Telegram (`/newbot`) and copy its token.
 2. Choose a secret of 1 to 256 characters (letters, digits, `_` and `-`), for example with `openssl rand -hex 32`.
