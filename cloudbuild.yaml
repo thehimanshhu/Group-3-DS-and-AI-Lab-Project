@@ -1,0 +1,18 @@
+# Builds the Cloud Run image and reuses the layers of the previous image (BuildKit inline cache), so a change to the
+# code rebuilds only the COPY layers at the end of the Dockerfile. Deploy the result with `gcloud run deploy --image`
+# (docs/overview.md, Section 3).
+#
+#   gcloud builds submit --region asia-south1 --config cloudbuild.yaml \
+#     --gcs-source-staging-dir gs://run-sources-<project>-asia-south1/cloudbuild-source .
+substitutions:
+  _IMAGE: asia-south1-docker.pkg.dev/${PROJECT_ID}/cloud-run-source-deploy/deepfake-voice-detector
+steps:
+  - name: gcr.io/cloud-builders/docker
+    env: ["DOCKER_BUILDKIT=1"]
+    args: ["build", "--cache-from", "${_IMAGE}:latest", "--build-arg", "BUILDKIT_INLINE_CACHE=1",
+           "-t", "${_IMAGE}:latest", "-t", "${_IMAGE}:${BUILD_ID}", "."]
+images: ["${_IMAGE}:latest", "${_IMAGE}:${BUILD_ID}"]
+options:
+  dynamicSubstitutions: true
+  logging: CLOUD_LOGGING_ONLY
+timeout: 1800s

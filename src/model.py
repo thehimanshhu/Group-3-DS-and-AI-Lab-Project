@@ -32,14 +32,16 @@ class Detector(nn.Module):
     """XLS-R encoder → pooling over frames with audio → Dropout → Linear(·, 2)."""
 
     def __init__(self, name="facebook/wav2vec2-xls-r-300m", freeze_feature_encoder=True,
-                 freeze_transformer_layers=0, pooling="mean", dropout=0.1):
+                 freeze_transformer_layers=0, pooling="mean", dropout=0.1, pretrained=True):
         super().__init__()
         if name == "tiny":  # a small random encoder with XLS-R's layout, for tests on a CPU; no download
             self.encoder = Wav2Vec2Model(Wav2Vec2Config(
                 hidden_size=32, num_hidden_layers=2, num_attention_heads=2, intermediate_size=64, conv_dim=(16,) * 7,
                 feat_extract_norm="layer", do_stable_layer_norm=True, conv_bias=True))  # as in XLS-R
-        else:
+        elif pretrained:
             self.encoder = Wav2Vec2Model.from_pretrained(name)
+        else:  # same layout, random weights: a checkpoint overwrites them, so the 1.2 GB download is skipped
+            self.encoder = Wav2Vec2Model(Wav2Vec2Config.from_pretrained(name))
         if freeze_feature_encoder:
             self.encoder.freeze_feature_encoder()
         for layer in self.encoder.encoder.layers[:freeze_transformer_layers]:
@@ -94,19 +96,22 @@ class Baseline(nn.Module):
 BASELINES = ("lfcc_lcnn", "aasist_l")
 
 
-def build_model(model_cfg):
+def build_model(model_cfg, pretrained=True):
     if model_cfg.get("name") in BASELINES:
         return Baseline(model_cfg["name"])
     return Detector(name=model_cfg.get("name", "facebook/wav2vec2-xls-r-300m"),
                     freeze_feature_encoder=model_cfg.get("freeze_feature_encoder", True),
                     freeze_transformer_layers=model_cfg.get("freeze_transformer_layers", 0),
                     pooling=model_cfg.get("pooling", "mean"),
-                    dropout=model_cfg.get("dropout", 0.1))
+                    dropout=model_cfg.get("dropout", 0.1),
+                    pretrained=pretrained)
 
 
 def load_model(checkpoint, cfg, device):
     """A trained model from a best.pt written by src.train, ready for scoring."""
-    state = torch.load(checkpoint, map_location="cpu", weights_only=False)
-    model = build_model(cfg["model"])
-    model.load_state_dict(state["model"] if "model" in state else state)
+    # mmap + assign: the weights are read from the file into the model once, without a second copy in memory
+    # (the peak while loading F-01 drops from about 2.9 GB to 1.7 GB, which keeps the Cloud Run service under 4 GiB)
+    state = torch.load(checkpoint, map_location="cpu", weights_only=False, mmap=True)
+    model = build_model(cfg["model"], pretrained=False)  # every weight comes from the checkpoint
+    model.load_state_dict(state["model"] if "model" in state else state, assign=True)
     return model.to(device).eval()

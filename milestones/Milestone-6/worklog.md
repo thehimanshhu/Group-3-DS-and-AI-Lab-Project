@@ -1,0 +1,63 @@
+# Team Contribution Tracker — Milestone 6
+
+**Project:** Deepfake Voice Detection for Indian Languages
+
+This document tracks the work completed and responsibilities assigned for Milestone 6, and summarises each member's contributions across all milestones.
+
+---
+
+## 1. Himanshu Saini
+
+### Contributions in Milestone 6
+
+- Planned Milestone 6 and divided the work among the team.
+- Reworked the decision threshold in answer to the Milestone-5 review (`notebooks/Milestone-6/01_threshold_selection.ipynb`): split In-the-Wild, ASVspoof eval and the unseen-generator set by speaker into development and held-out halves, chose thresholds at 1%, 5% and 10% false alarms for F-01 to F-03 and D-01 with speaker-bootstrap intervals on the held-out halves, ran leave-one-generator-out and cross-domain recalibration, and chose the deployment threshold and uncertain band (`configs/deploy.yaml`, `results/milestone6_*.csv`).
+- Built the Gradio app (`app/app.py`) with the Check a clip, Examples and About tabs, and the scoring helper it shares with the command line (`src/inference.py`), with unit tests.
+- Changed checkpoint loading so that the pretrained XLS-R weights are not downloaded before the checkpoint replaces them.
+- Selected the six sample clips with a fixed seed and documented their sources and licences (`app/examples/`).
+- Checked the app's scores against the stored test predictions, measured CPU timings and tested int8 quantisation.
+- Wrote the Space builder (`app/build_space.py`) and tried to deploy the Hugging Face Space.
+- Wrote `requirements-app.txt` and `.env.example`, rewrote the README, and wrote `docs/overview.md` and `docs/api_doc.md`.
+- Wrote the Milestone-6 report and this worklog.
+
+---
+
+## 2. Tarika Subhash Hedaoo
+
+### Contributions in Milestone 6
+
+- Cleaned up the repository and audited it for hard-coded paths; added `.dockerignore`.
+- Wrote the `Makefile` and `scripts/run_pipeline.sh`, and pinned `requirements.txt`.
+- Moved `regenerate_evaluation.py` to `scripts/`.
+- Built the separate table of threshold-dependent metrics (`results/milestone6_threshold_dependent_metrics.csv`).
+- Wrote `docs/technical_doc.md` (data pipeline, training, evaluation and inference) and `docs/licenses.md`.
+- Wrote the final-report sections on the dataset and methodology, model development, and evaluation, and the consolidated references (`docs/final_report/`).
+
+---
+
+## 3. Pal Amitkumar Shish
+
+### Contributions in Milestone 6
+
+To be added.
+
+---
+
+## 4. Vikram Singh Negi
+
+### Contributions in Milestone 6
+
+To be added.
+
+---
+
+## Contributions Across All Milestones
+
+| Milestone | Himanshu Saini | Tarika Subhash Hedaoo | Pal Amitkumar Shish | Vikram Singh Negi |
+| --- | --- | --- | --- | --- |
+| 1. Problem definition and literature review | Literature review of detection systems from GMM to XLS-R, benchmark results, gaps | Project objective, existing datasets, the case for our own fake dataset, presentation | Research on AASIST, ASVspoof and XLS-R, candidate datasets, bot integration | Problem statement, related papers, architecture diagram and illustrations, literature comparison |
+| 2. Dataset preparation | IndicSynth EDA, shared preprocessing script, report | Generated dataset pipeline (Indic Parler-TTS, IndicF5, MMS-TTS), 6,480 clips, generated-set EDA | Kathbath EDA, speaker overlap analysis, Kathbath report | ASVspoof and In-the-Wild EDA, augmentation ideas |
+| 3. Model architecture and pipeline check | Planning, data preparation notebook and 3,018-clip subset, m4a decoding fix, ASVspoof train/dev data, architecture diagram, report, presentation | End-to-end pipeline notebook (XLS-R 300M), Kaggle run, evaluation, report sections | Kathbath download, speaker split and preprocessing, preprocessing analysis, onset audit | Full ASVspoof 2019 LA source, ASVspoof and In-the-Wild preprocessing, In-the-Wild split, augmentation, classifier comparison |
+| 4. Model training | Planning and run workflow, `src/preprocess.py`, training and test data, click fix, final config, F-01, `src/score.py`, final notebook, report | Training code (`src/model.py`, `src/dataset.py`, `src/train.py`) with tests, sweep configs, 14 sweeps, D-01, cross-language runs | `src/metrics.py`, `src/evaluate.py`, `src/explain.py`, LFCC-LCNN and AASIST-L baselines, A-01, A-02, F-02 | `src/augment.py` with tests, V-01 to V-11 configs and runs, training notebook checks, F-03 |
+| 5. Evaluation and analysis | Planning, full test sets and leakage checks, faster scoring, F-01 full scoring, Hugging Face release, error and calibration notebook, onset check, report, AI disclosure | D-01 and cross-language scoring, 26 sweep checkpoints, `src/compare.py`, Holm correction, seed spread | Batched fp16 scoring, F-02 and baseline scoring, metrics tables, `src/calibrate.py`, evaluation figures | F-03 full scoring, error-analysis notebook, full-set onset check, listening review, report sections |
+| 6. Deployment and documentation | Planning, threshold rework, Gradio app and `src/inference.py`, sample clips, timings, Space builder, README, `docs/overview.md`, `docs/api_doc.md`, report | Clean-up and path audit, `Makefile`, `run_pipeline.sh`, pinned requirements, script move, threshold-dependent metrics table, `docs/technical_doc.md`, `docs/licenses.md`, final-report sections and references | To be added | To be added |
