@@ -2,6 +2,8 @@
 
 A Streamlit app for reviewing two-person English phone calls. It shows a speaker-labelled transcript, a scam-risk rating with timestamped evidence, and on-demand AI voice detection.
 
+**Live app:** <https://scam-call-review.onrender.com/> (password-gated; on the free Render plan the first load after idle can take about a minute to wake).
+
 ## Demo video
 
 A 90-second screencast of a call review: transcript, scam-risk evidence, and per-turn AI voice checks.
@@ -42,3 +44,13 @@ uv run --locked pytest -q
 ```
 
 `scripts/analyze.py` also accepts WAV or MP3 directly. To check the AssemblyAI and OpenCode Go credentials, run `uv run --locked --env-file .env python scripts/check_apis.py`. This sends live requests. The tests use mocked providers and do not need credentials.
+
+## Deploy on Render
+
+Live deployment: <https://scam-call-review.onrender.com/>.
+
+The repository root `render.yaml` defines one free Python web service (`rootDir: bonus`). In the Render dashboard, create a **Blueprint** instance from this repository on the branch that contains `render.yaml`, and set the prompted environment variables: `ASSEMBLYAI_API_KEY`, `OPENCODE_API_KEY`, and `APP_PASSWORD`. Never commit these values.
+
+Render builds with `uv sync --locked --no-dev` and runs Streamlit on `$PORT` at `0.0.0.0`. `ffmpeg` and `ffprobe` are included in Render's native Python runtime. When `APP_PASSWORD` is set, visitors must enter it before they can upload a call; when it is unset (local development), there is no gate.
+
+On the free plan the service spins down after 15 minutes without traffic and takes about a minute to wake. The local `.cache/` directory is ephemeral, so cached results are lost on redeploy or spin-down.
