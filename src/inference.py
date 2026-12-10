@@ -58,8 +58,10 @@ def load_detector(settings, device="cpu", quantize=False, token=None):
     from src.model import load_model
 
     repo, token = settings["model"]["hub_repo"], token or os.environ.get("HF_TOKEN") or None
-    checkpoint = hf_hub_download(repo, settings["model"]["checkpoint"], token=token)
-    cfg = yaml.safe_load(Path(hf_hub_download(repo, settings["model"]["config"], token=token)).read_text())
+    revision = os.environ.get("MODEL_REVISION") or None  # a commit of the model repository; default: main
+    checkpoint = hf_hub_download(repo, settings["model"]["checkpoint"], revision=revision, token=token)
+    cfg = yaml.safe_load(Path(hf_hub_download(repo, settings["model"]["config"], revision=revision,
+                                              token=token)).read_text())
     model = load_model(checkpoint, cfg, device)
     if quantize:
         model = torch.ao.quantization.quantize_dynamic(model, {torch.nn.Linear}, dtype=torch.qint8)
