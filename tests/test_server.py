@@ -66,6 +66,22 @@ class ServerTests(unittest.TestCase):
             self.assertEqual((response.status_code, response.headers["location"]), (307, "/api/docs"))
         self.assertEqual(self.client.get("/api/docs").status_code, 200)
 
+    def test_openapi_schema(self):
+        schema = self.client.get("/api/openapi.json").json()
+        responses = schema["paths"]["/api/predict"]["post"]["responses"]
+        ok = responses["200"]["content"]["application/json"]["schema"]
+        self.assertEqual(ok["$ref"], "#/components/schemas/PredictResponse")
+        model = schema["components"]["schemas"]["PredictResponse"]
+        self.assertEqual(set(model["required"]), {"verdict", "p_fake", "threshold", "uncertain_band", "duration_s",
+                                                  "model", "processing_seconds"})
+        self.assertEqual(model["properties"]["verdict"]["enum"], ["likely real", "uncertain", "likely AI-generated"])
+        self.assertTrue(model["examples"])
+        for status in ("400", "415", "422", "429"):
+            self.assertIn(status, responses)
+        for name in ("ClipLengthError", "DailyLimitError", "AudioErrorResponse", "RequestError", "HealthResponse"):
+            self.assertIn(name, schema["components"]["schemas"])
+        self.assertIn("4 to 30 s", schema["paths"]["/api/predict"]["post"]["description"])
+
     def test_predict(self):
         response = self.client.post("/api/predict", files=upload(self.clip))
         self.assertEqual(response.status_code, 200, response.text)
@@ -106,9 +122,11 @@ class ServerTests(unittest.TestCase):
 
     def test_daily_limit_on_the_api(self):
         server.LIMIT.limit = 2
-        codes = [self.client.post("/api/predict", files=upload(self.clip)).status_code for _ in range(3)]
-        self.assertEqual(codes, [200, 200, 429])
-        self.assertEqual(self.client.get("/healthz").json()["requests_today"], 2)
+        responses = [self.client.post("/api/predict", files=upload(self.clip)) for _ in range(3)]
+        self.assertEqual([r.status_code for r in responses], [200, 200, 429])
+        self.assertEqual(responses[2].json(), {"error": "daily_limit_reached", "limit": 2,
+                                               "message": "Daily limit reached, please try again tomorrow."})
+        self.assertEqual(self.client.get("/health").json()["requests_today"], 2)
         server.LIMIT.day = None  # a new UTC day resets the count
         self.assertEqual(self.client.post("/api/predict", files=upload(self.clip)).status_code, 200)
 

@@ -41,6 +41,8 @@ from fastapi.concurrency import run_in_threadpool  # noqa: E402
 from fastapi.responses import JSONResponse, RedirectResponse  # noqa: E402
 
 from app import app as ui  # noqa: E402  (loads the model)
+from app.api_models import (AudioErrorResponse, ClipLengthError, DailyLimitError, HealthResponse,  # noqa: E402
+                            PredictResponse, RequestError)
 from src.inference import AudioError, check_wave, prepare  # noqa: E402
 
 log = logging.getLogger("server")
@@ -140,14 +142,51 @@ def docs_redirect():
     return RedirectResponse("/api/docs", status_code=307)
 
 
-@app.get("/health")
-@app.get("/healthz")  # local use only: the Cloud Run front end answers /healthz itself with a 404
+@app.get("/health", response_model=HealthResponse, summary="Service status and today's request count")
+@app.get("/healthz", response_model=HealthResponse, include_in_schema=False)  # local only: Cloud Run answers /healthz
 def healthz():
+    """Not counted against the daily limit."""
     return {"status": "ok", "model": MODEL_NAME, "requests_today": LIMIT.today(), "daily_limit": LIMIT.limit}
 
 
-@app.post("/api/predict")
-def predict(file: UploadFile = File(...)):
+PREDICT_DESCRIPTION = f"""Upload one speech recording as the multipart form field `file` and get a verdict on whether
+the voice is real or AI-generated.
+
+- Formats: wav, mp3, m4a or ogg (also `.oga` and `.opus`), at most 20 MB. Any sample rate or channel count.
+- Length: {LIMITS[0]:g} to {LIMITS[1]:g} s of decoded audio, both ends included; otherwise HTTP 422 with the measured
+  length.
+- Daily limit: `DAILY_REQUEST_LIMIT` scored clips per container per UTC day (300 on the public service), shared with
+  the web app and the Telegram bot; beyond it HTTP 429. Rejected clips are not counted.
+
+Languages: trained and tested on English, Hindi, Tamil and Telugu. A score is not proof that a recording is fake.
+
+    curl -F file=@clip.wav <base URL>/api/predict
+"""
+
+
+def _example(model):
+    return {"model": model, "content": {"application/json": {"example": model.model_config["json_schema_extra"]
+                                                                       ["examples"][0]}}}
+
+
+@app.post("/api/predict", response_model=PredictResponse, summary="Is this voice real or AI-generated?",
+          description=PREDICT_DESCRIPTION,
+          responses={200: {"description": "The verdict"},
+                     400: {**_example(RequestError), "description": "Empty file (`empty_file`)"},
+                     413: {**_example(RequestError), "description": "File larger than 20 MB (`file_too_large`)"},
+                     415: {**_example(RequestError), "description": "Not wav, mp3, m4a or ogg (`unsupported_type`)"},
+                     422: {"model": ClipLengthError | AudioErrorResponse,
+                           "description": f"Clip shorter than {LIMITS[0]:g} s or longer than {LIMITS[1]:g} s "
+                                          "(`clip_too_short`, `clip_too_long`), not decodable (`unreadable`) or "
+                                          "silent (`no_speech`). A request without the `file` field gets FastAPI's "
+                                          "validation error with status 422",
+                           "content": {"application/json": {"examples": {
+                               "clip_too_short": {"value": ClipLengthError.model_config["json_schema_extra"]
+                                                  ["examples"][0]},
+                               "unreadable": {"value": AudioErrorResponse.model_config["json_schema_extra"]
+                                              ["examples"][0]}}}}},
+                     429: {**_example(DailyLimitError), "description": "Daily limit used up (`daily_limit_reached`)"}})
+def predict(file: UploadFile = File(..., description="The recording: wav, mp3, m4a or ogg, 4 to 30 s")):
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in FORMATS:
         return error(415, "unsupported_type", f"Unsupported file type '{suffix or 'none'}'. Send wav, mp3, m4a or ogg.")
@@ -161,7 +200,7 @@ def predict(file: UploadFile = File(...)):
     except AudioError as exc:
         return audio_error(exc)
     if not LIMIT.take():  # only clips that will be scored are counted
-        return error(429, "daily_limit_reached", LIMIT_MESSAGE, daily_limit=LIMIT.limit)
+        return error(429, "daily_limit_reached", LIMIT_MESSAGE, limit=LIMIT.limit)
     return score(wave)
 
 
@@ -247,7 +286,8 @@ def handle_update(bot, update):
              reply_to)
 
 
-@app.post("/telegram/webhook")
+@app.post("/telegram/webhook",
+          summary="Telegram Bot API updates (needs TELEGRAM_BOT_TOKEN and TELEGRAM_WEBHOOK_SECRET)")
 async def telegram_webhook(request: Request):
     token, secret = os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_WEBHOOK_SECRET")
     if not token or not secret:
