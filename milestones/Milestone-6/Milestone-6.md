@@ -11,7 +11,7 @@ This milestone makes the project usable and reproducible by someone new to it: a
 | | Result |
 | --- | --- |
 | App | Gradio app (`app/app.py`): upload or record a clip, get a verdict in three bands, `p_fake`, the threshold and a saliency plot; six sample clips; an About tab with the threshold's held-out error rates and the limitations |
-| Deployment | Runs locally on any CPU (`python app/app.py`, port 7860). A Hugging Face Space is prepared but not online: the Hub refused to create a Gradio Space on the free CPU tier without a paid plan |
+| Deployment | One Google Cloud Run service (<https://deepfake-voice-detector-360982786159.asia-south1.run.app>) serves the Gradio app, a REST API (`/api/predict`) and a Telegram webhook; it scales to zero when idle. Also runs locally on any CPU |
 | Speed | A 10 s clip in 9.9 to 10.4 s on 2 CPU threads, 5.2 to 5.7 s on 12 threads (fp32). The Milestone-1 target of 5 s on a free CPU is not met |
 | New threshold | F-01 flags a clip as fake when `p_fake` ≥ 0.00106 (5% false alarms on speaker-split development data), with an uncertain band from 0.00094 to 0.00346 |
 | Held-out effect | Missed fakes drop from 32.0% to 10.7% on In-the-Wild, 18.9% to 3.8% on ASVspoof and 71.3% to 31.8% on unseen generators, against the old `valid` threshold 0.994; false alarms rise to 4.51%, 11.71% and 0.18% |
@@ -29,9 +29,9 @@ The detailed documentation is in [`docs/`](../../docs/); this report is a short 
 | --- | --- |
 | Python | 3.11 for the app, tests and analysis; Kaggle (Python 3.13, 2 × T4) for training and full-set scoring |
 | Install | `make setup` (`requirements.txt`, pinned) or `pip install -r requirements-app.txt` for the app alone (pinned, CPU build of PyTorch) |
-| Tests | `make test` or `python -m unittest discover -s tests`: 80 tests on a CPU in about 2 min, no data or GPU needed |
+| Tests | `make test` or `python -m unittest discover -s tests`: 96 tests on a CPU in about 1 min, no data or GPU needed (`tests/test_server.py` checks the web service with a tiny model and a mocked Telegram API) |
 | Weights | `make weights`: six checkpoints from the [Hugging Face release](https://huggingface.co/TarikaHedaoo/indic-deepfake-voice-detection) (CC-BY-NC-4.0) |
-| Environment variables | All optional (`.env.example`): `HF_TOKEN` (only for a private model copy), `APP_QUANTIZE`, `APP_THREADS`, `PORT` |
+| Environment variables | All optional (`.env.example`): `HF_TOKEN` (only for a private model copy), `MODEL_REVISION`, `APP_QUANTIZE`, `APP_THREADS`, `PORT`; for the web service `DAILY_REQUEST_LIMIT`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` |
 
 Full instructions: [README](../../README.md#setup) and [`docs/technical_doc.md`](../../docs/technical_doc.md).
 
@@ -201,7 +201,7 @@ The app is built with Gradio (Abid et al., 2019).
 
 | Tab | Content |
 | --- | --- |
-| Check a clip | Upload (wav, mp3, m4a, ogg) or microphone, 1 to 60 s. Output: verdict band, `p_fake`, the decision threshold and band, audio length and processing time; a separate button computes the saliency plot over the waveform |
+| Check a clip | Upload (wav, mp3, m4a, ogg) or microphone, 4 to 30 s. Output: verdict band, `p_fake`, the decision threshold and band, audio length and processing time; a separate button computes the saliency plot over the waveform |
 | Examples | Six test clips that may be shared: two real Kathbath clips (CC BY 4.0) and four fakes from our generated set (MMS-TTS, Indic Parler-TTS, two IndicF5 clones), drawn with a fixed seed; one IndicF5 clip is a missed fake |
 | About | Model, preprocessing, thresholds and held-out rates, limitations ("a score is not proof that a recording is fake"), licences |
 
@@ -209,7 +209,20 @@ The app reads `configs/deploy.yaml`, downloads the checkpoint once through the H
 
 ### 8.2 Hosting
 
-The plan was a Gradio Space on the free Hugging Face CPU tier. Creating it was refused by the Hub (HTTP 402: "hosting Gradio and Docker Spaces on free cpu-basic requires a PRO subscription"). The Space content is ready: `app/build_space.py` assembles the app, the `src/` modules it imports, the deploy config, the examples, the pinned requirements (CPU build of PyTorch) and a README with the Spaces header, and uploads them. Until an account that may host a Gradio Space is available, the documented deployment is local: `python app/app.py` (or `make app`) on port 7860. The endpoints and examples in the API documentation were run against this local app.
+The plan was a Gradio Space on the free Hugging Face CPU tier. Creating it was refused by the Hub (HTTP 402: Gradio and Docker Spaces on the free CPU tier need a paid plan), so the app moved to Google Cloud Run. `app/build_space.py` still assembles the Space.
+
+`app/server.py` is a FastAPI application that loads F-01 once and serves three front ends from it: the Gradio app of Section 8.1 mounted at `/` (its `/gradio_api` endpoints unchanged), `POST /api/predict` for a plain multipart upload with a JSON answer, `POST /api/explain` for the same verdict with a saliency summary (or the saliency figure as PNG), and `POST /telegram/webhook` for a Telegram bot. The REST routes have response models and real examples on the OpenAPI page (`/docs`). The `Dockerfile` builds a `python:3.11-slim` image with ffmpeg and the CPU build of PyTorch and downloads the F-01 checkpoint into the image at build time, so a new container does not download 1.26 GB.
+
+| Item | Value |
+| --- | --- |
+| URL | <https://deepfake-voice-detector-360982786159.asia-south1.run.app> |
+| Region and resources | asia-south1, 2 vCPU, 4 GiB per container, startup CPU boost |
+| Scaling | 0 to 2 containers, 4 concurrent requests per container, session affinity, scale to zero when idle, 300 s request timeout |
+| Accepted clips | 4 to 30 s of decoded audio on every route, set once in `configs/deploy.yaml`; shorter or longer clips get a message with the measured length (HTTP 422 on the REST API) |
+| Daily limit | 300 scored clips per container per UTC day over all routes (`DAILY_REQUEST_LIMIT`); HTTP 429 or a message in the app beyond it |
+| Telegram | Built in and tested with a mocked Bot API; switched on by setting `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET` on the service and calling `setWebhook` ([`docs/api_doc.md`](../../docs/api_doc.md)) |
+
+Two problems came up during the deployment. The first container went over the 4 GiB memory limit while loading the checkpoint (4,182 MiB used): the checkpoint was read into memory and then copied into the model. Loading it with memory mapping (`torch.load(mmap=True)` and `load_state_dict(assign=True)` in `src/model.py`) lowers the peak while loading from 2.9 GB to 1.7 GB with the same scores. Second, the first forward pass of a new container took 23 s against 6 to 8 s afterwards, so the server now scores 4 s of noise once at startup. Cloud Run also answers `/healthz` itself, so the health check is `/health`.
 
 ### 8.3 Timings
 
@@ -222,6 +235,16 @@ Measured on an Intel Core i5-11400H, PyTorch 2.15 CPU build, F-01 in fp32. The 1
 | Verdict, int8 linear layers | 5.0 to 5.1 s | 2.8 to 3.3 s |
 | Saliency for the 10 s clip | 22.3 s | 24.1 s |
 | Verdict for the 4.5 to 6.9 s example clips through the app API | 6.9 to 9.5 s | |
+
+On the Cloud Run service (2 vCPU, 4 GiB, F-01 in fp32), measured from the client, request to response:
+
+| Step | Time |
+| --- | ---: |
+| Container start to ready (load F-01 from the image, one warm-up pass) | 43 to 55 s (4 starts) |
+| `/api/predict`, 5.7 s and 6.9 s example clips | 5.3 s, 6.8 to 7.1 s |
+| `/api/predict`, 10 s and 30 s clips | 11.0 s, 36.2 s |
+| `/api/explain` (saliency), 5.7 s, 10 s and 30 s clips | 13.5 s, 24.0 s, 79.1 s |
+| Gradio `/predict` through `gradio_client`, 5.3 s and 5.7 s example clips | 5.6 s each |
 
 Int8 dynamic quantisation of the linear layers halves the time but changed `p_fake` of the borderline Parler-TTS example from 0.469 to 0.002 (maximum difference over the six examples 0.467; the other five moved by at most 0.023), which moves it from "likely AI-generated" to "uncertain". It was therefore not adopted; `APP_QUANTIZE=1` turns it on. The Milestone-1 target of a verdict within 5 s for a 10 s clip on a free CPU is not met in fp32; on a 12-thread CPU it is close. The app's memory use was about 1.9 GB.
 
@@ -252,10 +275,10 @@ The independent check, a fresh clone by a member who did not set up the reposito
 | Thresholds near 0 | Real speech scores around 0.0001 to 0.001, so the thresholds are small numbers; the stored predictions are rounded to five decimals, which limits how finely a threshold can be placed |
 | Few speakers per held-out half | 27 In-the-Wild speakers per half give wide intervals (for example 4.9 to 20.5% missed) |
 | CPU speed | 5 s for a 10 s clip is not met in fp32 on 2 threads; saliency takes 22 to 24 s |
-| Hosting | No public Space on the free tier; local deployment only |
+| Hosting | One Cloud Run service with at most 2 containers and 300 scored clips per container per day; a request after an idle period waits 43 to 55 s for a container to start |
 | Scope | Real vs synthetic only; no speaker verification, scam detection or live calls. A score is not proof that a recording is fake |
 
-Future work: development data with more generators and English real sources for the threshold, a faster model for CPU (distillation or a smaller encoder), hosting on a tier that allows Gradio apps, and the Telegram bot and two-speaker call analysis planned in Milestone 1.
+Future work: development data with more generators and English real sources for the threshold, a faster model for CPU (distillation or a smaller encoder), a bot token for the Telegram webhook (built and tested, not yet switched on), and the two-speaker call analysis planned in Milestone 1.
 
 ---
 
@@ -266,8 +289,8 @@ Future work: development data with more generators and English real sources for 
 | Threshold notebook | `notebooks/Milestone-6/01_threshold_selection.ipynb` |
 | Threshold results | `results/milestone6_splits.csv`, `milestone6_thresholds.csv`, `milestone6_logo.csv`, `milestone6_recalibration.csv` |
 | Deployment settings | `configs/deploy.yaml` |
-| App and Space builder | `app/app.py`, `app/build_space.py`, `app/examples/` |
-| Scoring helper and test | `src/inference.py`, `tests/test_inference.py` |
+| App, web service and Space builder | `app/app.py`, `app/server.py`, `Dockerfile`, `app/build_space.py`, `app/examples/` |
+| Scoring helper and tests | `src/inference.py`, `tests/test_inference.py`, `tests/test_server.py` |
 | Requirements and environment | `requirements.txt`, `requirements-app.txt`, `.env.example` |
 | Pipeline | `Makefile`, `scripts/run_pipeline.sh`, `scripts/regenerate_evaluation.py` |
 | Documentation | `README.md`, `docs/`, `REPRODUCIBILITY.md` |

@@ -53,22 +53,50 @@ flowchart LR
 | Scoring | `src/evaluate.py` | 4 s windows every 2 s, each normalised to zero mean and unit variance; `p_fake` is the mean over windows |
 | Threshold | `configs/deploy.yaml` | Decision threshold at 5% false alarms on speaker-split development data, uncertain band between the 10% and 1% false-alarm thresholds |
 | Explanation | `src/explain.py` | Gradient of `p_fake` with respect to the input samples, smoothed over 20 ms |
-| App | `app/app.py`, `src/inference.py` | Gradio interface and HTTP API; the helper in `src/inference.py` is shared with the command line |
+| App | `app/app.py`, `app/server.py`, `src/inference.py` | Gradio interface, REST API and Telegram webhook in one service; the helper in `src/inference.py` is shared with the command line |
 | Weights | [Hugging Face Hub](https://huggingface.co/TarikaHedaoo/indic-deepfake-voice-detection) | F-01 to F-03, D-01, A-01, A-02 and the manifest, CC-BY-NC-4.0 |
 
 ## 3. Deployment
 
+The app runs on Google Cloud Run: <https://deepfake-voice-detector-360982786159.asia-south1.run.app>. One container (`app/server.py`, built from the `Dockerfile`) serves the Gradio app at `/`, the REST API at `/api/predict` and `/api/explain` (OpenAPI page at `/docs`), a health check at `/health` and the Telegram webhook at `/telegram/webhook`, and loads the model once for all of them. The first plan, a Gradio Space on the free Hugging Face CPU tier, was refused by the Hub because Gradio and Docker Spaces on that tier need a paid plan; `app/build_space.py` still assembles that Space.
+
 | Item | Value |
 | --- | --- |
-| Method | Gradio app, run locally (`python app/app.py`, or `make app`) |
-| Address | `http://127.0.0.1:7860` (set `PORT` to change it) |
-| API | `POST /gradio_api/call/predict` and `/gradio_api/call/explain`; Python client `gradio_client`. See [`api_doc.md`](api_doc.md) |
-| Hugging Face Space | Not deployed. Creating a Gradio Space on the free CPU tier was refused by the Hub with "hosting Gradio and Docker Spaces on free cpu-basic requires a PRO subscription" (HTTP 402). `app/build_space.py` assembles the complete Space (app, `src/` modules, deploy config, examples, pinned requirements, Spaces README) and uploads it once an account that may host Gradio Spaces is available |
-| Inputs | wav, mp3, m4a or ogg (or a microphone recording), 1 to 60 s of audio |
+| Service | Cloud Run, region asia-south1 (Mumbai), public, no API key |
+| Resources | 2 vCPU, 4 GiB memory per container, startup CPU boost |
+| Scaling | 0 to 2 containers, at most 4 requests at a time per container, session affinity; with no traffic the service scales to zero (min-instances 0), so the next request waits for a cold start |
+| Image | `python:3.11-slim`, ffmpeg, CPU build of PyTorch, `requirements-app.txt`; the F-01 checkpoint (1.26 GB) and its config are downloaded from the Hugging Face Hub when the image is built, so a new container reads them from disk |
+| Inputs | wav, mp3, m4a or ogg (or a microphone recording, or a Telegram voice note), 4 to 30 s of decoded audio |
 | Outputs | Verdict (likely real, uncertain, likely AI-generated), `p_fake`, the decision threshold, the uncertain band, audio length, processing time; a saliency plot on request |
-| Model start-up | 15 s to load F-01 from the local cache on the test machine; the first run also downloads 1.26 GB |
-| Speed (CPU, fp32) | A 10 s clip (9.7 s after trimming, 5 windows): 9.9 to 10.4 s with 2 CPU threads (the size of a free cloud CPU), 5.2 to 5.7 s with 12 threads (Intel Core i5-11400H); saliency 22 to 24 s. The Milestone-1 target of 5 s is not met |
-| Hardware | Any 64-bit CPU with about 4 GB of free memory; no GPU needed |
+| Cold start | A new container takes 43 to 55 s from start to ready (4 starts in the service logs: about 15 to 18 s to load F-01 from the image, 13 to 19 s for one warm-up pass, the rest for the container and imports). A request that arrives when the service has scaled to zero waits for this, then for its own scoring |
+| Warm request | `/api/predict`, request to response: 5.3 s for a 5.7 s clip, 6.8 to 7.1 s for a 6.9 s clip, 11.0 s for a 10 s clip, 36.2 s for a 30 s clip. `/api/explain` (saliency) takes 13.5 s, 24.0 s and 79.1 s for the 5.7, 10 and 30 s clips |
+| Request timeout | 300 s |
+| Daily limit | `DAILY_REQUEST_LIMIT=300` scored clips per container per UTC day, over the REST API, the Gradio app and Telegram; beyond it the API answers 429 and the app shows "Daily limit reached, please try again tomorrow." `/health` reports the count. With 2 containers the service scores at most 600 clips a day |
+| Telegram bot | Built in, off until `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET` are set on the service; see [`api_doc.md`](api_doc.md#telegram-webhook-post-telegramwebhook) |
+| API | See [`api_doc.md`](api_doc.md) |
+| Local run | `python app/app.py` (Gradio only, port 7860) or `uvicorn app.server:app --port 8080` (the whole service); any 64-bit CPU with about 4 GB of free memory |
+
+Deploying again, from the repository root (with `gcloud` logged in to the project):
+
+```bash
+# 1. build the image in Cloud Build and push it to Artifact Registry, reusing the layers of the last image
+gcloud builds submit --region asia-south1 --config cloudbuild.yaml \
+  --gcs-source-staging-dir gs://run-sources-<project>-asia-south1/cloudbuild-source .
+
+# 2. deploy it
+gcloud run deploy deepfake-voice-detector --region asia-south1 \
+  --image asia-south1-docker.pkg.dev/<project>/cloud-run-source-deploy/deepfake-voice-detector:latest \
+  --memory 4Gi --cpu 2 --cpu-boost --min-instances 0 --max-instances 2 --concurrency 4 --timeout 300 \
+  --session-affinity --allow-unauthenticated --port 8080 --set-env-vars DAILY_REQUEST_LIMIT=300
+```
+
+The `Dockerfile` orders its layers from least to most often changed: system packages, Python packages, the model weights at a fixed commit of the model repository (`MODEL_REVISION` build argument), and the code last. `cloudbuild.yaml` builds with BuildKit and `--cache-from` the previous image, so a change to the code rebuilds only the last layers: after a one-line change to `app/server.py` the build took 1 min 24 s and the deploy 1 min. A full build takes 6 min 15 s (6.5 to 7 min with `--source`, and about 10 min for the whole `gcloud run deploy --source` command). `gcloud run deploy --source .` (one command, Cloud Build with the same `Dockerfile` but no layer cache) also works.
+
+Session affinity keeps one browser or `gradio_client` session on one container. The Gradio queue keeps its state in the container's memory, and without affinity a call failed when a second container started and took a follow-up request of the same session.
+
+The checkpoint is loaded with memory mapping (`src/model.py`), which lowers the peak memory while loading from 2.9 GB to 1.7 GB; without it the first container went over the 4 GiB limit and was stopped.
+
+Local timings on an Intel Core i5-11400H (PyTorch 2.15 CPU build, F-01 in fp32): a 10 s clip (9.7 s after trimming, 5 windows) takes 9.9 to 10.4 s with 2 CPU threads and 5.2 to 5.7 s with 12 threads; saliency 22 to 24 s. The Milestone-1 target of 5 s is not met.
 
 Int8 dynamic quantisation of the linear layers halves the CPU time (5.0 to 5.1 s for the 10 s clip on 2 threads, 2.8 to 3.3 s on 12) but moved the score of one example clip from 0.469 to 0.002, which changes its verdict, so the app runs in fp32 by default (`APP_QUANTIZE=1` switches it on).
 
@@ -106,7 +134,7 @@ Deployment threshold of F-01 (Milestone 6, `notebooks/Milestone-6/01_threshold_s
 - New voice-cloning generators are the main weakness: at the deployment threshold 47.8% of held-out IndicF5 fakes are missed.
 - The false-alarm rate differs by source: 0.18% on held-out Kathbath speakers, 4.51% on In-the-Wild, 11.71% on ASVspoof, although the target on development data was 5%.
 - Scores of real speech sit very close to 0, so the thresholds are small numbers (0.00094 to 0.00346) and their position depends on the five-decimal rounding of the stored predictions.
-- Clips under 2 s are less reliable (Milestone 5, Section 7.3).
+- Clips under 2 s are less reliable (Milestone 5, Section 7.3), so the app accepts 4 to 30 s.
 - The free CPU target of 5 s per 10 s clip is not met in fp32.
 
 ## 6. Further Documents

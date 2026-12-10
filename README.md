@@ -6,19 +6,34 @@ A detector that tells whether a speech clip is spoken by a **real person** or **
 
 ## Deployment and Quick Start
 
-**Deployment:** the Gradio app runs locally on any CPU (below). A public Hugging Face Space is prepared but not online: the Hub refused to create a Gradio Space on the free CPU tier for our account ("hosting Gradio and Docker Spaces on free cpu-basic requires a PRO subscription", HTTP 402). `python app/build_space.py --out <folder> --push <user>/<space>` uploads the ready Space from an account that may host one. Details: [`docs/overview.md`](docs/overview.md#3-deployment).
+**Live app:** <https://deepfake-voice-detector-360982786159.asia-south1.run.app>
+
+The detector runs on Google Cloud Run (region asia-south1). Open the link, go to the **Examples** tab and click a clip, or upload or record your own speech (wav, mp3, m4a or ogg, 4 to 30 s) in **Check a clip**. No account or API key is needed. The service scales to zero when idle, so the first request after a quiet period also waits for a container to start (43 to 55 s in the service logs); later requests take 5 to 7 s for the example clips.
+
+From the command line:
+
+```bash
+curl -s -F file=@app/examples/fake_mms_hi.wav https://deepfake-voice-detector-360982786159.asia-south1.run.app/api/predict
+# {"verdict":"likely AI-generated","p_fake":0.999967,"threshold":0.00106,"uncertain_band":[0.00094,0.00346],
+#  "duration_s":5.72,"model":"F-01","processing_seconds":5.15}
+```
+
+The same service has `/api/explain` (the verdict plus where the score is most sensitive, as JSON or a PNG figure), the Gradio endpoints for `gradio_client`, a health check (`/health`), an OpenAPI page (`/docs`) and a Telegram webhook that is switched on by setting a bot token. All endpoints: [`docs/api_doc.md`](docs/api_doc.md). Deployment details: [`docs/overview.md`](docs/overview.md#3-deployment). We moved to Cloud Run because the Hugging Face Hub does not host Gradio Spaces on its free CPU tier.
+
+Local run (fallback, any CPU with about 4 GB of free memory):
 
 ```bash
 git clone https://github.com/thehimanshhu/Group-3-DS-and-AI-Lab-Project.git
 cd Group-3-DS-and-AI-Lab-Project
 python3.11 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-app.txt
-python app/app.py          # or: make app
+python app/app.py          # or: make app; the Gradio app on http://127.0.0.1:7860
+uvicorn app.server:app --port 8080   # or the whole service (app, REST API, webhook) on http://127.0.0.1:8080
 ```
 
-Open <http://127.0.0.1:7860>, go to the **Examples** tab and click a clip, or upload your own recording (wav, mp3, m4a or ogg, 1 to 60 s) in **Check a clip**. The first start downloads the model (1.26 GB) from the [Hugging Face Hub](https://huggingface.co/TarikaHedaoo/indic-deepfake-voice-detection); later starts take about 15 s. No API key is needed.
+The first local start downloads the model (1.26 GB) from the [Hugging Face Hub](https://huggingface.co/TarikaHedaoo/indic-deepfake-voice-detection); later starts take about 15 s.
 
-Without the browser:
+Without a server:
 
 ```bash
 python -m src.inference app/examples/real_kathbath_te.wav app/examples/fake_mms_hi.wav
@@ -32,7 +47,7 @@ Step-by-step use with screenshots: [`docs/user_guide.md`](docs/user_guide.md). H
 
 AI tools can copy a voice from a few seconds of audio, and cloned voices are used in scam calls. Most detectors are trained and tested on English only. This project builds and evaluates a detector for three Indian languages and English, on new speakers, new voice-generation tools, phone-quality audio and real-world recordings.
 
-- **Input:** one speech recording, 1 to 60 s, any sample rate or channel count.
+- **Input:** one speech recording, 4 to 30 s, any sample rate or channel count.
 - **Output:** a verdict in three bands (likely real, uncertain, likely AI-generated), the fake probability `p_fake`, the threshold used and, on request, a saliency plot that shows where the score is most sensitive.
 - **Model:** XLS-R 300M (a self-supervised multilingual speech encoder) fine-tuned with mean pooling and a linear head; release F-01.
 - **Threshold:** chosen at 5% false alarms on speaker-split development data, with its miss and false-alarm rates measured on held-out speakers (Milestone 6).
@@ -121,9 +136,12 @@ Copy [`.env.example`](.env.example) to `.env` (never commit `.env`). All variabl
 | Variable | Used by | Meaning |
 | --- | --- | --- |
 | `HF_TOKEN` | App, weight download | Hugging Face token; only needed for a private copy of the model. The public release needs none. Create one at <https://huggingface.co/settings/tokens> (read access) |
+| `MODEL_REVISION` | App, weight download | Commit of the model repository to load (default `main`); the Docker image pins it |
 | `APP_QUANTIZE` | App | `1` = int8 quantisation of the linear layers (about twice as fast on CPU, can move borderline scores); `0` = fp32 (default) |
 | `APP_THREADS` | App | Number of CPU threads for PyTorch |
-| `PORT` | App | Port of the local app (default 7860) |
+| `PORT` | App, web service | Port to listen on (default 7860 for `python app/app.py`, 8080 for `app/server.py` and the container; Cloud Run sets it) |
+| `DAILY_REQUEST_LIMIT` | Web service | Scored clips per container per UTC day over all routes (default 300; `0` = no limit) |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` | Web service | Bot token from @BotFather and the webhook secret; without both, `/telegram/webhook` answers 503 |
 
 Building the data from source also needs a Hugging Face account that has accepted the terms of the gated `ai4bharat/Kathbath`, Indic Parler-TTS and IndicF5 repositories.
 
@@ -193,22 +211,25 @@ Independent verification of these steps: [`REPRODUCIBILITY.md`](REPRODUCIBILITY.
 
 | Item | Value |
 | --- | --- |
-| Local app | `python app/app.py` or `make app`; `http://127.0.0.1:7860` (`PORT` to change) |
-| Endpoints | `/gradio_api/call/predict`, `/gradio_api/call/explain`; schema at `/gradio_api/info`; see [`docs/api_doc.md`](docs/api_doc.md) |
-| Hugging Face Space | Prepared (`app/build_space.py`: app, `src/` modules, deploy config, examples, pinned requirements, Spaces header); not online because the free CPU tier needs a paid plan for Gradio Spaces on our account |
-| Start-up | 15 s with cached weights; the first start downloads 1.26 GB |
-| Limits | 1 to 60 s of audio per request; requests queued one at a time; CPU fp32 about 1 s per second of audio on 2 threads |
+| Live service | <https://deepfake-voice-detector-360982786159.asia-south1.run.app> on Google Cloud Run (asia-south1): 2 vCPU, 4 GiB, 0 to 2 containers, scale to zero when idle |
+| Local app | `python app/app.py` or `make app` (`http://127.0.0.1:7860`); `uvicorn app.server:app --port 8080` for the whole service; `PORT` to change |
+| Endpoints | `POST /api/predict` and `POST /api/explain` (REST, OpenAPI page at `/docs`), `/gradio_api/call/predict` and `/gradio_api/call/explain` (Gradio), `GET /health`, `POST /telegram/webhook`; see [`docs/api_doc.md`](docs/api_doc.md) |
+| Hugging Face Space | Prepared (`app/build_space.py`) but not used: the free CPU tier does not host Gradio Spaces |
+| Start-up | Cloud Run container start to ready 43 to 55 s; local start 15 s with cached weights (the first local start downloads 1.26 GB) |
+| Limits | 4 to 30 s of audio per clip; 300 scored clips per container per UTC day (`DAILY_REQUEST_LIMIT`); Gradio calls queued one at a time per container; CPU fp32 about 1 s per second of audio on 2 threads |
 
 ## Project Structure
 
 ```
 ├── README.md, LICENSE (MIT), acknowledgement.md, AI-usage-disclosure.md
 ├── requirements.txt          # full environment (training, evaluation, notebooks)
-├── requirements-app.txt      # the app and the Space (pinned, CPU)
+├── requirements-app.txt      # the app, the web service and the Space (pinned, CPU)
+├── Dockerfile                # the Cloud Run image (app/server.py with the F-01 weights inside)
 ├── .env.example              # optional environment variables
 ├── Makefile, scripts/        # one-command pipeline (setup, test, data, weights, reproduce-eval, app)
 ├── app/
 │   ├── app.py                # Gradio app (Check a clip, Examples, About)
+│   ├── server.py             # web service: Gradio app, REST API, Telegram webhook (Cloud Run)
 │   ├── build_space.py        # assembles and uploads the Hugging Face Space
 │   └── examples/             # six sample clips with sources and licences
 ├── src/
@@ -235,7 +256,9 @@ Independent verification of these steps: [`REPRODUCIBILITY.md`](REPRODUCIBILITY.
 | The first start of the app takes minutes | It downloads 1.26 GB of weights once; later starts read the Hugging Face cache (`~/.cache/huggingface`) |
 | `401` or `403` when downloading weights | Only for a private copy of the model: set `HF_TOKEN` in `.env` or run `hf auth login` |
 | `Could not read the audio file` | Use wav, mp3, ogg, flac or m4a; for m4a without a system ffmpeg, check that `imageio-ffmpeg` is installed |
-| `Less than 1 s of speech is left after trimming silence` | The clip is too short or nearly silent; record at least 2 s of speech |
+| `This clip is N s long. Please upload a clip between 4 and 30 seconds.` | Cut or re-record the clip to 4 to 30 s (the REST API answers HTTP 422 `clip_too_short` or `clip_too_long`) |
+| `Less than 1 s of speech is left after trimming silence` | The clip is nearly silent; record speech |
+| `Daily limit reached, please try again tomorrow.` (HTTP 429 on the API) | The service has scored its daily number of clips; the count resets at 00:00 UTC. Locally, set `DAILY_REQUEST_LIMIT=0` |
 | A verdict takes 10 s or more | CPU fp32 is about 1 s per second of audio on 2 threads; set `APP_THREADS` to the number of cores, or `APP_QUANTIZE=1` (faster, can move borderline scores) |
 | Port 7860 is in use | `PORT=7861 python app/app.py` |
 | `torch` downloads several GB | Install from `requirements-app.txt`, which points pip at the CPU build of PyTorch |
