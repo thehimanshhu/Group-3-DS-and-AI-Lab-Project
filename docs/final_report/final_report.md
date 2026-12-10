@@ -657,6 +657,16 @@ The Tamil IndicF5 clip is a missed fake and was kept in the examples on purpose:
   <em>Figure 12 (left): The Examples tab with the Hindi IndicF5 voice clone, scored "Likely AI-generated" (<code>p_fake</code> 0.98195), with the threshold, the uncertain band and the JSON details. Figure 13 (right): The Check a clip tab with the same clip and its saliency plot; the orange peaks mark where the score is most sensitive, which is not proof of where a fake is.</em>
 </div>
 
+The Milestone-5 review asked for a saliency example of a correct prediction next to a failure. Figure 14 shows both, produced by `POST /api/explain?format=png` on two IndicF5 example clips.
+
+<div align="center">
+  <img src="../../assets/infographics/Milestone-6/saliency_correct.png" alt="Figure 14a: Waveform and saliency for the Hindi IndicF5 example clip, a correct AI-generated verdict." width="800">
+  <br>
+  <img src="../../assets/infographics/Milestone-6/saliency_missed.png" alt="Figure 14b: Waveform and saliency for the Tamil IndicF5 example clip, a missed fake." width="800">
+  <br>
+  <em>Figure 14: Saliency (orange, scaled to each clip's maximum) over the preprocessed waveform (grey) for two IndicF5 example clips. Top: the Hindi clip, correctly labelled likely AI-generated (<code>p_fake</code> 0.98195). Bottom: the Tamil clip, a missed fake labelled likely real (<code>p_fake</code> 0.00006). The peaks show where each score is most sensitive; they do not show which parts are fake, and because each plot is scaled separately their heights are not comparable.</em>
+</div>
+
 ### 6.4 Measured Timings
 
 Local timings were measured on an Intel Core i5-11400H with the PyTorch CPU build and F-01 in fp32; the 10 s test clip is a Kathbath recording (9.7 s after trimming, 5 windows). Service timings were measured from the client, request to response, on the 2 vCPU Cloud Run service (Table 27).
@@ -687,7 +697,7 @@ Five problems came up while deploying, and each led to a change in the code or t
 
 ### 6.6 Telegram Bot
 
-The Telegram bot, `@DSAIGroup3VoiceBot` (<https://t.me/DSAIGroup3VoiceBot>), runs inside the same service through a webhook. Telegram sends each message to `/telegram/webhook` with a secret header; requests without the right secret are refused with HTTP 403. A voice note, audio file or audio document gets the reply "Analysing your clip…", then the verdict, `p_fake`, the uncertain band and the note that a score is not proof. Text messages get a short help text, and clips outside the length limits get the same message as the web app. The bot shares the daily cap with the other routes. Each update is handled once (by its `update_id`), and the route always answers 200 so that Telegram does not resend a failed update. The token comes from an environment variable and is never logged. The webhook logic is covered by unit tests with a mocked Bot API (`tests/test_server.py`).
+The Telegram bot, `@DSAIGroup3VoiceBot` (<https://t.me/DSAIGroup3VoiceBot>), runs inside the same service through a webhook. Telegram sends each message to `/telegram/webhook` with a secret header; requests without the right secret are refused with HTTP 403. A voice note, audio file or audio document gets the reply "Analysing your clip…", then the verdict, `p_fake`, the uncertain band and the note that a score is not proof. Replying `/explain` to a voice note or audio file already sent to the bot returns the verdict again together with the saliency figure, the same waveform and highlights as the web app, sent as an image. Text messages get a short help text that mentions `/explain`, and clips outside the length limits get the same message as the web app. The bot shares the daily cap with the other routes. Each update is handled once (by its `update_id`), and the route always answers 200 so that Telegram does not resend a failed update. The token comes from an environment variable and is never logged. The webhook logic is covered by unit tests with a mocked Bot API (`tests/test_server.py`).
 
 ### 6.7 Documentation
 
@@ -704,6 +714,7 @@ _Table 28: The documentation set._
 | `docs/api_doc.md` | Every endpoint with sample requests and responses, error codes, limits and how to switch on the Telegram webhook |
 | `docs/licenses.md` | Licences of the code, datasets and models |
 | `REPRODUCIBILITY.md` | The independent fresh-clone verification (Section 6.8) |
+| `AI-usage-disclosure.md` | How an AI coding assistant was used in the project and how the team checked its work |
 | `.env.example`, `data/README.md`, `app/examples/README.md` | Optional environment variables; layout of the uncommitted data folder; sources, licences and expected outputs of the sample clips |
 
 ### 6.8 Reproducibility
@@ -824,6 +835,7 @@ _Table 32: Project links._
 | --- | --- |
 | GitHub repository | <https://github.com/thehimanshhu/Group-3-DS-and-AI-Lab-Project> |
 | Live app | <https://deepfake-voice-detector-360982786159.asia-south1.run.app> |
+| AI usage disclosure | <https://github.com/thehimanshhu/Group-3-DS-and-AI-Lab-Project/blob/main/AI-usage-disclosure.md> |
 | API documentation (OpenAPI) | <https://deepfake-voice-detector-360982786159.asia-south1.run.app/api/docs> |
 | Model weights and data manifest | <https://huggingface.co/TarikaHedaoo/indic-deepfake-voice-detection> |
 | Telegram bot | <https://t.me/DSAIGroup3VoiceBot> (`@DSAIGroup3VoiceBot`) |

@@ -1361,6 +1361,15 @@
   <em>Figure 12 (left): The Examples tab with the Hindi IndicF5 voice clone, scored "Likely AI-generated" (<code>p_fake</code> 0.98195), with the threshold, the uncertain band and the JSON details. Figure 13 (right): The Check a clip tab with the same clip and its saliency plot; the orange peaks mark where the score is most sensitive, which is not proof of where a fake is.</em>
 </div>
 
+<p>The Milestone-5 review asked for a saliency example of a correct prediction next to a failure. Figure 14 shows both, produced by <code>POST /api/explain?format=png</code> on two IndicF5 example clips.</p>
+<div class="figure">
+  <img src="../../assets/infographics/Milestone-6/saliency_correct.png" alt="Figure 14a: Waveform and saliency for the Hindi IndicF5 example clip, a correct AI-generated verdict." >
+  <br>
+  <img src="../../assets/infographics/Milestone-6/saliency_missed.png" alt="Figure 14b: Waveform and saliency for the Tamil IndicF5 example clip, a missed fake." >
+  <br>
+  <em>Figure 14: Saliency (orange, scaled to each clip's maximum) over the preprocessed waveform (grey) for two IndicF5 example clips. Top: the Hindi clip, correctly labelled likely AI-generated (<code>p_fake</code> 0.98195). Bottom: the Tamil clip, a missed fake labelled likely real (<code>p_fake</code> 0.00006). The peaks show where each score is most sensitive; they do not show which parts are fake, and because each plot is scaled separately their heights are not comparable.</em>
+</div>
+
 <h3 id="64-measured-timings">6.4 Measured Timings</h3>
 <p>Local timings were measured on an Intel Core i5-11400H with the PyTorch CPU build and F-01 in fp32; the 10 s test clip is a Kathbath recording (9.7 s after trimming, 5 windows). Service timings were measured from the client, request to response, on the 2 vCPU Cloud Run service (Table 27).</p>
 <p class="caption table-caption">Table 27: Measured timings, locally and on the Cloud Run service (F-01, fp32).</p>
@@ -1413,7 +1422,7 @@
 <li>Cloud Run has no outbound IPv6, while the Telegram Bot API host also resolves to IPv6 addresses, so calls from the bot sometimes failed to connect. The Bot API client now binds its connections to IPv4 and retries failed connections.</li>
 </ol>
 <h3 id="66-telegram-bot">6.6 Telegram Bot</h3>
-<p>The Telegram bot, <code>@DSAIGroup3VoiceBot</code> (<a href="https://t.me/DSAIGroup3VoiceBot">https://t.me/DSAIGroup3VoiceBot</a>), runs inside the same service through a webhook. Telegram sends each message to <code>/telegram/webhook</code> with a secret header; requests without the right secret are refused with HTTP 403. A voice note, audio file or audio document gets the reply "Analysing your clip…", then the verdict, <code>p_fake</code>, the uncertain band and the note that a score is not proof. Text messages get a short help text, and clips outside the length limits get the same message as the web app. The bot shares the daily cap with the other routes. Each update is handled once (by its <code>update_id</code>), and the route always answers 200 so that Telegram does not resend a failed update. The token comes from an environment variable and is never logged. The webhook logic is covered by unit tests with a mocked Bot API (<code>tests/test_server.py</code>).</p>
+<p>The Telegram bot, <code>@DSAIGroup3VoiceBot</code> (<a href="https://t.me/DSAIGroup3VoiceBot">https://t.me/DSAIGroup3VoiceBot</a>), runs inside the same service through a webhook. Telegram sends each message to <code>/telegram/webhook</code> with a secret header; requests without the right secret are refused with HTTP 403. A voice note, audio file or audio document gets the reply "Analysing your clip…", then the verdict, <code>p_fake</code>, the uncertain band and the note that a score is not proof. Replying <code>/explain</code> to a voice note or audio file already sent to the bot returns the verdict again together with the saliency figure, the same waveform and highlights as the web app, sent as an image. Text messages get a short help text that mentions <code>/explain</code>, and clips outside the length limits get the same message as the web app. The bot shares the daily cap with the other routes. Each update is handled once (by its <code>update_id</code>), and the route always answers 200 so that Telegram does not resend a failed update. The token comes from an environment variable and is never logged. The webhook logic is covered by unit tests with a mocked Bot API (<code>tests/test_server.py</code>).</p>
 <h3 id="67-documentation">6.7 Documentation</h3>
 <p>The repository documentation was rewritten for a reader who is new to the project (Table 28). The README starts with the live link, a quick start and a <code>curl</code> example, and links to the detailed documents instead of repeating them.</p>
 <p class="caption table-caption">Table 28: The documentation set.</p>
@@ -1452,6 +1461,10 @@
 <tr>
 <td><code>REPRODUCIBILITY.md</code></td>
 <td>The independent fresh-clone verification (Section 6.8)</td>
+</tr>
+<tr>
+<td><code>AI-usage-disclosure.md</code></td>
+<td>How an AI coding assistant was used in the project and how the team checked its work</td>
 </tr>
 <tr>
 <td><code>.env.example</code>, <code>data/README.md</code>, <code>app/examples/README.md</code></td>
@@ -1645,6 +1658,10 @@
 <tr>
 <td>Live app</td>
 <td><a href="https://deepfake-voice-detector-360982786159.asia-south1.run.app">https://deepfake-voice-detector-360982786159.asia-south1.run.app</a></td>
+</tr>
+<tr>
+<td>AI usage disclosure</td>
+<td><a href="https://github.com/thehimanshhu/Group-3-DS-and-AI-Lab-Project/blob/main/AI-usage-disclosure.md">https://github.com/thehimanshhu/Group-3-DS-and-AI-Lab-Project/blob/main/AI-usage-disclosure.md</a></td>
 </tr>
 <tr>
 <td>API documentation (OpenAPI)</td>
