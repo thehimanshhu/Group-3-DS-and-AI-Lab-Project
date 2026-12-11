@@ -1,18 +1,34 @@
-# Milestone 3 and 4 (Python 3.10+)
-numpy>=1.24
-scipy>=1.10
-pandas>=2.0
-pyyaml>=6
-pyarrow>=14
-soundfile>=0.12
-librosa>=0.11  # waveform speed/pitch augmentation
-torch>=2.1
-torchaudio>=2.1
-transformers>=4.40
-datasets>=2.18
-huggingface_hub>=0.22
-imageio-ffmpeg>=0.4  # ffmpeg for Kathbath m4a when the system has none
-scikit-learn>=1.3
-matplotlib>=3.7
-tqdm>=4.66
-pyyaml>=6.0
+# Pinned versions of the environment the tests and `make reproduce-eval` were run in.
+# Python 3.11.18 (Python 3.10 or newer is required).
+# torch is listed without a build tag, so pip installs the default build for your platform;
+# our test environment used the CPU build (torch 2.15.0+cpu).
+
+# Data, preprocessing and metrics
+numpy==2.4.6
+scipy==1.17.1
+pandas==3.1.1
+markdown==3.11.4  # scripts/build_final_report.py
+pyyaml==6.0.3
+pyarrow==26.0.1
+soundfile==0.14.0
+librosa==0.11.0  # waveform speed/pitch augmentation
+imageio-ffmpeg==0.8.1  # ffmpeg for Kathbath m4a when the system has none
+scikit-learn==1.9.1
+matplotlib==3.11.2
+tqdm==4.70.1
+
+# Model, training and scoring
+torch==2.15.0
+torchaudio==2.11.1
+transformers==5.23.0
+huggingface_hub==2.4.0  # weights and manifest from the Hub
+
+# Only for the Milestone-2 and Milestone-3 data notebooks (not used by src/ or the tests)
+datasets==5.2.0
+
+# Running the notebooks (make reproduce-eval)
+nbconvert==7.17.2
+nbclient==0.11.0
+nbformat==5.11.1
+ipykernel==7.4.0
+jupyter-client==8.10.0

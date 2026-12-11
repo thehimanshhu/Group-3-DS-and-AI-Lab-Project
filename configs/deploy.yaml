@@ -1,0 +1,52 @@
+# Deployment settings for the app (app/app.py). Written by notebooks/Milestone-6/01_threshold_selection.ipynb;
+# do not edit by hand. Verdict: p_fake < uncertain_low -> likely real; >= uncertain_high -> likely AI-generated;
+# in between -> uncertain. Held-out rates are at the decision threshold.
+model:
+  run: F-01
+  hub_repo: TarikaHedaoo/indic-deepfake-voice-detection
+  checkpoint: F-01/best.pt
+  config: F-01/config.yaml
+scoring:
+  sample_rate: 16000
+  window_seconds: 4.0
+  hop_seconds: 2.0
+threshold:
+  decision: 0.00106
+  uncertain_low: 0.00094
+  uncertain_high: 0.00346
+  false_alarm_target_pct: 5.0
+  band_false_alarm_targets_pct:
+  - 10.0
+  - 1.0
+  chosen_on: speaker-split development halves of In-the-Wild, ASVspoof 2019 LA eval
+    and the unseen-generator set, each source weighted equally (notebooks/Milestone-6/01_threshold_selection.ipynb)
+  old_valid_threshold: 0.99385
+heldout:
+  test_itw:
+    miss_pct: 10.75
+    false_alarm_pct: 4.51
+    real_clips: 10755
+    fake_clips: 4568
+  test_asvspoof:
+    miss_pct: 3.78
+    false_alarm_pct: 11.71
+    real_clips: 3313
+    fake_clips: 29444
+  test_unseen_gen:
+    miss_pct: 31.78
+    false_alarm_pct: 0.18
+    real_clips: 1115
+    fake_clips: 2819
+  test_indomain:
+    miss_pct: 0.0
+    false_alarm_pct: 0.17
+    real_clips: 3000
+    fake_clips: 3000
+  test_phone:
+    miss_pct: 0.0
+    false_alarm_pct: 0.5
+    real_clips: 3000
+    fake_clips: 3000
+limits:
+  min_seconds: 2.0
+  max_seconds: 60.0

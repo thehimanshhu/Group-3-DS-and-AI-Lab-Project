@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 400" width="900" height="400" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#444"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="900" height="400" fill="#ffffff"/>
+
+  <!-- Clients -->
+  <text x="105" y="30" text-anchor="middle" font-weight="bold">Clients</text>
+  <g fill="#eef3fb" stroke="#4a6fa5" stroke-width="1.2">
+    <rect x="20" y="50" width="170" height="46" rx="6"/>
+    <rect x="20" y="120" width="170" height="46" rx="6"/>
+    <rect x="20" y="190" width="170" height="46" rx="6"/>
+    <rect x="20" y="260" width="170" height="46" rx="6"/>
+  </g>
+  <text x="105" y="70" text-anchor="middle">Web browser</text>
+  <text x="105" y="86" text-anchor="middle" font-size="11" fill="#555">upload or microphone</text>
+  <text x="105" y="140" text-anchor="middle">REST client</text>
+  <text x="105" y="156" text-anchor="middle" font-size="11" fill="#555">curl, scripts, gradio_client</text>
+  <text x="105" y="210" text-anchor="middle">Telegram user</text>
+  <text x="105" y="226" text-anchor="middle" font-size="11" fill="#555">via the Telegram Bot API</text>
+  <text x="105" y="280" text-anchor="middle">Bonus scam-call app</text>
+  <text x="105" y="296" text-anchor="middle" font-size="11" fill="#555">bonus/, sends call turns</text>
+
+  <!-- Cloud Run service -->
+  <rect x="225" y="15" width="450" height="370" rx="10" fill="#f7f7f7" stroke="#888" stroke-dasharray="6 4"/>
+  <text x="450" y="35" text-anchor="middle" font-weight="bold">Google Cloud Run service, asia-south1</text>
+  <text x="450" y="51" text-anchor="middle" font-size="11" fill="#555">0 to 2 containers (2 vCPU, 4 GiB), scale to zero, 300 s timeout</text>
+  <rect x="240" y="62" width="420" height="310" rx="8" fill="#ffffff" stroke="#666"/>
+  <text x="450" y="80" text-anchor="middle" font-weight="bold" font-size="12">One container: FastAPI application (app/server.py)</text>
+
+  <!-- Routes -->
+  <g fill="#fff6e8" stroke="#c98a2b" stroke-width="1.2">
+    <rect x="255" y="95" width="160" height="40" rx="5"/>
+    <rect x="255" y="148" width="160" height="40" rx="5"/>
+    <rect x="255" y="201" width="160" height="40" rx="5"/>
+    <rect x="255" y="254" width="160" height="40" rx="5"/>
+  </g>
+  <text x="335" y="113" text-anchor="middle">/  Gradio app</text>
+  <text x="335" y="128" text-anchor="middle" font-size="11" fill="#555">Check a clip, Examples, About</text>
+  <text x="335" y="166" text-anchor="middle">/api/predict, /api/explain</text>
+  <text x="335" y="181" text-anchor="middle" font-size="11" fill="#555">JSON or PNG</text>
+  <text x="335" y="219" text-anchor="middle">/telegram/webhook</text>
+  <text x="335" y="234" text-anchor="middle" font-size="11" fill="#555">secret header, replies in chat</text>
+  <text x="335" y="272" text-anchor="middle">/health, /api/docs</text>
+  <text x="335" y="287" text-anchor="middle" font-size="11" fill="#555">status, OpenAPI page</text>
+  <rect x="255" y="308" width="390" height="52" rx="5" fill="#fbeaea" stroke="#b55" stroke-width="1.2"/>
+  <text x="450" y="328" text-anchor="middle" font-size="12">Checks on every route: 2 to 60 s of audio, 20 MB, daily cap</text>
+  <text x="450" y="345" text-anchor="middle" font-size="11" fill="#555">MIN_CLIP_SECONDS, MAX_CLIP_SECONDS, DAILY_REQUEST_LIMIT</text>
+
+  <!-- Shared model -->
+  <rect x="455" y="95" width="190" height="199" rx="6" fill="#eaf5ea" stroke="#4a8a4a" stroke-width="1.2"/>
+  <text x="550" y="114" text-anchor="middle" font-weight="bold" font-size="12">F-01, loaded once</text>
+  <text x="550" y="138" text-anchor="middle" font-size="12">src/preprocess.py</text>
+  <text x="550" y="155" text-anchor="middle" font-size="11" fill="#555">mono, 16 kHz, trim, -20 dBFS</text>
+  <text x="550" y="178" text-anchor="middle" font-size="12">4 s windows every 2 s</text>
+  <text x="550" y="195" text-anchor="middle" font-size="11" fill="#555">XLS-R 300M + linear head</text>
+  <text x="550" y="218" text-anchor="middle" font-size="12">mean p_fake, verdict band</text>
+  <text x="550" y="235" text-anchor="middle" font-size="11" fill="#555">configs/deploy.yaml (0.00106)</text>
+  <text x="550" y="258" text-anchor="middle" font-size="12">saliency on request</text>
+  <text x="550" y="275" text-anchor="middle" font-size="11" fill="#555">src/explain.py</text>
+
+  <!-- Build side -->
+  <g fill="#f0ecf8" stroke="#6b5a9e" stroke-width="1.2">
+    <rect x="700" y="70" width="185" height="62" rx="6"/>
+    <rect x="700" y="190" width="185" height="78" rx="6"/>
+  </g>
+  <text x="792" y="92" text-anchor="middle">Hugging Face Hub</text>
+  <text x="792" y="108" text-anchor="middle" font-size="11" fill="#555">F-01 checkpoint (1.26 GB)</text>
+  <text x="792" y="122" text-anchor="middle" font-size="11" fill="#555">pinned revision</text>
+  <text x="792" y="212" text-anchor="middle">Docker image</text>
+  <text x="792" y="228" text-anchor="middle" font-size="11" fill="#555">python:3.11-slim, ffmpeg,</text>
+  <text x="792" y="243" text-anchor="middle" font-size="11" fill="#555">CPU PyTorch, F-01 weights</text>
+  <text x="792" y="258" text-anchor="middle" font-size="11" fill="#555">copied in at build time</text>
+
+  <!-- Arrows: clients to routes -->
+  <g stroke="#444" stroke-width="1.4" fill="none" marker-end="url(#arrow)">
+    <path d="M190,73 L253,115"/>
+    <path d="M190,143 L253,168"/>
+    <path d="M190,213 L253,221"/>
+    <path d="M190,283 C225,283 225,180 253,175"/>
+    <!-- routes to model -->
+    <path d="M415,115 L453,140"/>
+    <path d="M415,168 L453,185"/>
+    <path d="M415,221 L453,215"/>
+    <!-- build -->
+    <path d="M792,132 L792,188"/>
+    <path d="M700,229 L662,229"/>
+  </g>
+  <text x="800" y="165" font-size="11" fill="#555">build time</text>
+  <text x="664" y="285" font-size="11" fill="#555">container start</text>
+</svg>

@@ -1,0 +1,44 @@
+# The app image needs only requirements-app.txt, src/, app/ and configs/ (see Dockerfile).
+# The model weights are downloaded from the Hugging Face Hub at build time.
+
+# Version control and editor files
+.git
+.gitignore
+.github
+CLAUDE.md
+.claude/
+
+# Secrets (pass them as environment variables at run time)
+.env
+.env.*
+!.env.example
+
+# Data, local runs and working files
+data/
+runs/
+temp/
+checkpoints/
+results/
+notebooks/
+scratchpad/
+milestones/
+kaggle/
+assets/
+docs/
+tests/
+skills/
+*.log
+
+# Weights
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+
+# Python caches
+**/__pycache__
+*.py[cod]
+.ipynb_checkpoints/
+.cache/
+.venv/
+venv/

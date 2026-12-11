@@ -43,3 +43,27 @@ def saliency(
     smooth_samples = max(1, min(audio.size, round(0.02 * sample_rate)))
     kernel = np.ones(smooth_samples, dtype=np.float32) / smooth_samples
     return np.convolve(magnitude, kernel, mode="same")
+
+
+def summarise(weights: np.ndarray, sample_rate: int = 16_000, frame_seconds: float = 0.05, peaks: int = 3) -> dict:
+    """A compact view of a saliency curve (from saliency()) for an API response.
+
+    values: the curve averaged over frames of frame_seconds and scaled to 0..1; top_peaks_s: centres (s) of the
+    `peaks` highest local maxima of those frames, highest first; share_per_second: share of the total saliency in each second.
+    """
+    from scipy.signal import find_peaks
+
+    weights = np.asarray(weights, dtype=np.float64)
+    frame = max(1, round(frame_seconds * sample_rate))
+    n = -(-weights.size // frame)
+    padded = np.pad(weights, (0, n * frame - weights.size))
+    frames = padded.reshape(n, frame).sum(axis=1) / np.minimum(frame, weights.size - np.arange(n) * frame)
+    values = frames / (frames.max() + 1e-12)
+    found, _ = find_peaks(np.pad(values, 1))  # padding lets a maximum at either end count as a peak
+    top = sorted(found - 1, key=lambda i: -values[i])[:peaks]
+    second = sample_rate
+    per_second = np.add.reduceat(weights, np.arange(0, weights.size, second))
+    return {"frame_seconds": frame_seconds,
+            "values": [round(float(v), 4) for v in values],
+            "top_peaks_s": [round((i + 0.5) * frame_seconds, 3) for i in top],
+            "share_per_second": [round(float(v), 4) for v in per_second / (per_second.sum() + 1e-12)]}
