@@ -1,5 +1,6 @@
 """Streamlit interface for reviewing scam-call risk evidence."""
 
+from dataclasses import dataclass, field
 from html import escape
 import hmac
 import math
@@ -7,6 +8,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+from threading import Lock
 from typing import Any
 
 import requests
@@ -18,10 +20,11 @@ from scam_call_analysis.indicators import INDICATOR_DESCRIPTIONS
 from scam_call_analysis.schemas import AnalysisResult, Evidence, SpeakerTurn, Transcript
 from scam_call_analysis.transcription import transcribe
 from scam_call_analysis.voice_detection import (
+    LIKELY_AI_GENERATED,
     VoiceClip,
     VoiceDetectionDailyLimit,
     VoiceDetectionError,
-    plan_voice_clips,
+    plan_speaker_clips,
     predict_voice,
 )
 
@@ -31,6 +34,10 @@ UPLOAD_DIRECTORY = Path(".cache/uploads")
 FFPROBE_TIMEOUT_SECONDS = 10
 
 PAGE_CSS = """
+.block-container {
+  max-width: 1120px;
+}
+
 .app-header {
   margin-bottom: 1.25rem;
 }
@@ -316,10 +323,48 @@ def request_playback(milliseconds: int) -> None:
     st.session_state["autoplay_requested"] = True
 
 
+@dataclass
+class AnalysisRequest:
+    signature: tuple[str, str]
+    _lock: Lock = field(default_factory=Lock, init=False)
+    _outcome: tuple[Transcript, AnalysisResult] | str | None = field(
+        default=None, init=False
+    )
+
+    def run(
+        self, audio: bytes, file_name: str
+    ) -> tuple[Transcript, AnalysisResult] | str:
+        # A fast rerun can overlap the original run. Both use this request's outcome.
+        with self._lock:
+            if self._outcome is None:
+                try:
+                    self._outcome = analyze_upload(
+                        audio, file_name, Settings.from_env()
+                    )
+                except (OSError, RuntimeError, ValueError) as error:
+                    self._outcome = f"Analysis failed: {error}"
+            return self._outcome
+
+
+def request_analysis(signature: tuple[str, str] | None) -> None:
+    """Queue analysis for the recording associated with the clicked button."""
+
+    if (
+        signature is not None
+        and signature == st.session_state.get("upload_signature")
+        and st.session_state.get("analysis_result") is None
+        and st.session_state.get("analysis_request") is None
+    ):
+        st.session_state.pop("analysis_error", None)
+        st.session_state["analysis_request"] = AnalysisRequest(signature)
+
+
 def reset_analysis() -> None:
     """Clear the current call result and playback selection."""
 
     for key in (
+        "analysis_request",
+        "analysis_error",
         "analysis_result",
         "transcript",
         "voice_detection_results",
@@ -357,40 +402,27 @@ def render_header() -> None:
     )
 
 
-def render_upload(missing_keys: list[str]) -> Any:
-    st.markdown(
-        "Upload a WAV or MP3 recording, up to 5 minutes.",
-        unsafe_allow_html=True,
-    )
-    uploaded = st.file_uploader(
+def render_upload() -> Any:
+    return st.file_uploader(
         "Call recording",
         type=["wav", "mp3"],
         accept_multiple_files=False,
         key="audio_uploader",
     )
-    signature = (uploaded.name, uploaded.file_id) if uploaded is not None else None
-    result_ready = (
-        signature is not None
-        and st.session_state.get("upload_signature") == signature
-        and st.session_state.get("analysis_result") is not None
-    )
-    analyze_pressed = st.button(
-        "Analyze Call",
-        type="primary",
-        disabled=bool(missing_keys) or uploaded is None or result_ready,
-    )
+
+
+def render_privacy_note() -> None:
     st.markdown(
         """
-        <p class="privacy-note">
+        <footer class="privacy-note">
           Audio and transcript text are sent to AssemblyAI and OpenCode Go.
           Hosted responses, including transcript and analysis text, are cached
           in the owner-only .cache directory until you delete them.
           Use synthetic or consented recordings only.
-        </p>
+        </footer>
         """,
         unsafe_allow_html=True,
     )
-    return uploaded, analyze_pressed
 
 
 def render_risk(result: AnalysisResult) -> None:
@@ -488,13 +520,25 @@ def render_turn(turn: SpeakerTurn, css_class: str) -> None:
     )
 
 
-def render_voice_clip(clip: VoiceClip, status: str) -> None:
-    start = format_timestamp(clip.start_ms)
-    end = format_timestamp(clip.end_ms)
+def render_speaker_voice_clip(
+    speaker: str, clips: list[VoiceClip], status: str
+) -> None:
+    if clips:
+        total_ms = sum(clip.end_ms - clip.start_ms for clip in clips)
+        segment_word = "segment" if len(clips) == 1 else "segments"
+        meta = (
+            f"Speaker {escape(speaker)} · {len(clips)} {segment_word} · "
+            f"{format_timestamp(total_ms)} total"
+        )
+    else:
+        meta = f"Speaker {escape(speaker)}"
+    css_class = "transcript-line"
+    if status == LIKELY_AI_GENERATED:
+        css_class += " suspicious"
     st.markdown(
         f"""
-        <article class="transcript-line">
-          <p class="transcript-meta">{start}–{end} · Speaker {escape(clip.speaker)}</p>
+        <article class="{css_class}">
+          <p class="transcript-meta">{meta}</p>
           <p class="transcript-text">{escape(status)}</p>
         </article>
         """,
@@ -505,16 +549,16 @@ def render_voice_clip(clip: VoiceClip, status: str) -> None:
 def render_voice_detection(
     transcript: Transcript, audio: bytes, file_name: str
 ) -> None:
-    st.markdown('<h2 class="section-title">AI detection</h2>', unsafe_allow_html=True)
-    st.caption("Check voices sends eligible clips to the hosted detector.")
+    st.markdown('<h2 class="section-title">AI Detection</h2>', unsafe_allow_html=True)
+    st.caption("Check voices sends one combined clip per speaker to the detector.")
 
-    clips = plan_voice_clips(transcript)
+    clips_by_speaker = plan_speaker_clips(transcript)
     results = st.session_state.setdefault("voice_detection_results", {})
     limit_reached = st.session_state.get("voice_detection_daily_limit", False)
     pending = [
-        index
-        for index, clip in enumerate(clips)
-        if clip.skip_reason is None and index not in results
+        speaker
+        for speaker, clips in clips_by_speaker.items()
+        if clips and speaker not in results
     ]
     action = st.empty()
     check_pressed = action.button(
@@ -527,15 +571,18 @@ def render_voice_detection(
     if limit_reached:
         feedback.warning("The voice detector reached its daily limit.")
 
-    rows = []
-    for index, clip in enumerate(clips):
+    rows = {}
+    for speaker, clips in clips_by_speaker.items():
         row = st.empty()
-        rows.append(row)
-        status = results.get(index, "Waiting…" if check_pressed else "Not analyzed")
-        if clip.skip_reason:
-            status = f"Not analyzed · {clip.skip_reason}"
+        rows[speaker] = row
+        if clips:
+            status = results.get(
+                speaker, "Waiting…" if check_pressed else "Not analyzed"
+            )
+        else:
+            status = "Not analyzed · overlapping speech only"
         with row:
-            render_voice_clip(clip, status)
+            render_speaker_voice_clip(speaker, clips, status)
 
     if not check_pressed or not pending or limit_reached:
         return
@@ -556,20 +603,20 @@ def render_voice_detection(
             st.spinner("Checking voice clips…"),
             requests.Session() as session,
         ):
-            for index in pending:
-                clip = clips[index]
+            for speaker in pending:
+                clips = clips_by_speaker[speaker]
                 try:
                     verdict = predict_voice(
-                        session, settings.voice_predict_url, audio_path, clip
+                        session, settings.voice_predict_url, audio_path, clips
                     )
                 except VoiceDetectionDailyLimit:
                     st.session_state["voice_detection_daily_limit"] = True
                     break
                 except VoiceDetectionError as error:
                     verdict = f"Unavailable · {error}"
-                results[index] = verdict
-                with rows[index]:
-                    render_voice_clip(clip, verdict)
+                results[speaker] = verdict
+                with rows[speaker]:
+                    render_speaker_voice_clip(speaker, clips, verdict)
     finally:
         audio_path.unlink(missing_ok=True)
     st.rerun()
@@ -585,14 +632,12 @@ def analyze_upload(
     temporary_path = write_private_audio(audio, file_name)
     try:
         ensure_short_call(temporary_path)
-        with st.spinner("Transcribing speakers…"):
-            transcript = transcribe(
-                temporary_path,
-                call_id=Path(file_name).stem,
-                settings=settings,
-            )
-        with st.spinner("Analyzing scam risk…"):
-            result = analyze(transcript, settings=settings)
+        transcript = transcribe(
+            temporary_path,
+            call_id=Path(file_name).stem,
+            settings=settings,
+        )
+        result = analyze(transcript, settings=settings)
         return transcript, result
     finally:
         temporary_path.unlink(missing_ok=True)
@@ -605,7 +650,6 @@ def render_result(
     file_name: str,
 ) -> None:
     render_risk(result)
-    render_player(audio, file_name)
     evidence_column, transcript_column, voice_column = st.columns(
         [0.82, 1.18, 0.8], gap="medium", vertical_alignment="top"
     )
@@ -613,8 +657,6 @@ def render_result(
         render_evidence(result)
     with transcript_column:
         render_transcript(transcript, result.evidence)
-
-    st.button("Start Over", on_click=reset_analysis)
     with voice_column:
         render_voice_detection(transcript, audio, file_name)
 
@@ -639,51 +681,73 @@ def render() -> None:
                 "src/scam_call_analysis/app.py`."
             )
 
-        uploaded, analyze_pressed = render_upload(missing_keys)
+        st.markdown("Upload a WAV or MP3 recording, up to 5 minutes.")
+        # Single populated column: uploader and player stack as half-width rows.
+        upload_column, _ = st.columns(2, gap="medium")
+        with upload_column:
+            uploaded = render_upload()
 
-        if uploaded is None:
-            reset_analysis()
-            return
-
-        signature = (uploaded.name, uploaded.file_id)
+        signature = (uploaded.name, uploaded.file_id) if uploaded is not None else None
         if st.session_state.get("upload_signature") != signature:
             reset_analysis()
-            st.session_state["upload_signature"] = signature
+            if signature is not None:
+                st.session_state["upload_signature"] = signature
 
-        if "uploaded_audio" not in st.session_state:
-            st.session_state["uploaded_audio"] = uploaded.read()
-        audio = st.session_state["uploaded_audio"]
-
-        if analyze_pressed:
-            try:
-                settings = Settings.from_env()
-                transcript, result = analyze_upload(audio, uploaded.name, settings)
-                st.session_state["transcript"] = transcript
-                st.session_state["analysis_result"] = result
-                st.session_state.setdefault("playback_start_ms", 0)
-            except (
-                OSError,
-                RuntimeError,
-                TimeoutError,
-                ValueError,
-                requests.RequestException,
-            ) as error:
-                reset_analysis()
-                st.error(f"Analysis failed: {error}")
-            else:
-                st.rerun()
+        audio = b""
+        if uploaded is not None:
+            if "uploaded_audio" not in st.session_state:
+                st.session_state["uploaded_audio"] = uploaded.read()
+            audio = st.session_state["uploaded_audio"]
+            if audio and upload_extension(uploaded.name) in SUPPORTED_UPLOAD_EXTENSIONS:
+                with upload_column:
+                    render_player(audio, uploaded.name)
 
         transcript = st.session_state.get("transcript")
         result = st.session_state.get("analysis_result")
-        if transcript is not None and result is not None:
+        request: AnalysisRequest | None = st.session_state.get("analysis_request")
+        if request is not None and request.signature != signature:
+            request = None
+        if result is not None:
+            st.button("Start Over", type="primary", on_click=reset_analysis)
+        else:
+            st.button(
+                "Analyze Call",
+                key="analyze_call",
+                type="primary",
+                on_click=request_analysis,
+                args=(signature,),
+                disabled=bool(missing_keys) or uploaded is None or request is not None,
+            )
+        if error_message := st.session_state.get("analysis_error"):
+            st.error(error_message)
+        spinner_slot = st.empty()
+        if uploaded is not None and transcript is not None and result is not None:
             render_result(transcript, result, audio, uploaded.name)
+
+        render_privacy_note()
+
+        if uploaded is None or request is None or missing_keys or result is not None:
+            return
+        try:
+            with spinner_slot.container(), st.spinner("Analyzing call…"):
+                outcome = request.run(audio, uploaded.name)
+            if isinstance(outcome, str):
+                st.session_state["analysis_error"] = outcome
+            else:
+                transcript, result = outcome
+                st.session_state["transcript"] = transcript
+                st.session_state["analysis_result"] = result
+                st.session_state.setdefault("playback_start_ms", 0)
+        finally:
+            st.session_state.pop("analysis_request", None)
+        st.rerun()
 
 
 if __name__ == "__main__":
     st.set_page_config(
         page_title="Scam call review",
         page_icon=":material/phone_in_talk:",
-        layout="wide",
+        layout="centered",
         initial_sidebar_state="collapsed",
     )
     render()

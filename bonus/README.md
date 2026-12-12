@@ -6,7 +6,7 @@ Live app: <https://scam-call-review.onrender.com/> (password-gated; on the free 
 
 ## Demo video
 
-A 90-second screencast of a call review: transcript, scam-risk evidence, and per-turn AI voice checks.
+A 90-second screencast of a call review, showing the transcript, scam-risk evidence, and the earlier per-turn voice checks.
 
 [Watch the demo (MP4, 90 s)](../assets/screencasts/scam_detection.mp4)
 
@@ -30,10 +30,10 @@ From `bonus/`, run:
 uv run --locked --env-file .env streamlit run src/scam_call_analysis/app.py
 ```
 
-1. Upload a WAV or MP3 recording of up to five minutes and select **Analyze Call**. Review the scam-risk rating, evidence, and transcript. Select an evidence timestamp to jump to that part of the recording.
-2. Select **Check voices** in the **AI detection** column to send eligible clips to the hosted detector. The app skips turns under four seconds or flagged as overlapping, and splits turns longer than 30 seconds. Each verdict applies to its clip and does not change the scam-risk rating.
+1. Upload a WAV or MP3 recording of up to five minutes; the file box sits in the left half of the page with the player below it once a file is selected. Select **Analyze Call** — it is disabled while analysis runs, with an “Analyzing call…” spinner below it. Review the scam-risk rating, evidence, and transcript, and select an evidence timestamp to jump to that part of the recording. When analysis finishes, **Analyze Call** is replaced by **Start Over**, which clears the results while keeping the selected recording.
+2. Select **Check voices** in the **AI Detection** column to send one combined clip per speaker to the hosted detector. The app joins each speaker's non-overlapping turns and sends the clips one after the other. The default detector accepts clips from 2 to 60 seconds and up to 20 MB; the app reports these limits if a combined clip is rejected. Verdicts appear as **Likely Real**, **Uncertain**, or **Likely AI-Generated**; the last is highlighted with the red styling used for suspicious evidence. Voice verdicts do not change the scam-risk rating.
 
-Use synthetic or consented recordings. Analysis sends audio to AssemblyAI and transcript text to OpenCode Go. **Check voices** sends selected audio clips to the voice detector. The app caches transcription and scam-analysis responses locally under `.cache/`.
+Use synthetic or consented recordings. Analysis sends audio to AssemblyAI and transcript text to OpenCode Go. **Check voices** sends one combined clip per speaker to the voice detector. The app caches transcription and scam-analysis responses locally under `.cache/`. The app also shows this note at the bottom of the page.
 
 ## Use the CLI or run tests
 
