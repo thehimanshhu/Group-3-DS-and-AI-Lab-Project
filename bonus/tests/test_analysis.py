@@ -152,6 +152,26 @@ def test_english_keywords_do_not_raise_low_risk_or_add_evidence() -> None:
     assert "rules" not in result.model_dump()
 
 
+@pytest.mark.parametrize(
+    "caller_text",
+    [
+        "Open the bank app right now and enter your PIN on your own screen.",
+        "I'll send the OTP to your phone right now.",
+    ],
+)
+def test_safe_credential_mentions_do_not_raise_low_risk(caller_text: str) -> None:
+    source = transcript()
+    source.turns[0].text = caller_text
+    content = llm_content()
+    content.update(evidence=[], reason="The caller did not request disclosure.")
+    session = FakeSession([completion(content)])
+
+    result = analyze(source, settings=settings(), use_cache=False, session=session)
+
+    assert result.risk_level == RiskLevel.LOW
+    assert result.evidence == []
+
+
 def test_high_risk_without_verified_evidence_is_inconclusive() -> None:
     source = transcript()
     source.turns[0].text = "Your delivery is at the door."
