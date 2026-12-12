@@ -23,13 +23,10 @@ def main() -> None:
 
     try:
         is_transcript = args.input_path.suffix.lower() == ".json"
-        settings = Settings.from_env(
-            require_assemblyai_key=not is_transcript,
-            require_opencode_key=True,
-        )
+        settings = Settings.from_env()
         if is_transcript:
             transcript = Transcript.model_validate(
-                json.loads(args.input_path.read_text())
+                json.loads(args.input_path.read_text(encoding="utf-8"))
             )
         else:
             transcript = transcribe(
@@ -45,7 +42,7 @@ def main() -> None:
         output = result.model_dump_json(indent=2) + "\n"
         if args.output:
             args.output.parent.mkdir(parents=True, exist_ok=True)
-            args.output.write_text(output)
+            args.output.write_text(output, encoding="utf-8")
     except (
         OSError,
         RuntimeError,

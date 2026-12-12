@@ -1,16 +1,20 @@
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from email.utils import formatdate
 import json
 from pathlib import Path
 import stat
+import subprocess
 import threading
 from typing import Any
+import wave
 
 import pytest
 import requests
 
 from scam_call_analysis.cache import load_json_object, save_json_object
 from scam_call_analysis.config import Settings
-from scam_call_analysis.transcription import build_turns, transcribe
+from scam_call_analysis.transcription import transcribe
 
 
 class FakeResponse:
@@ -23,7 +27,6 @@ class FakeResponse:
         self._payload = payload
         self.status_code = status_code
         self.headers = headers or {}
-        self.text = str(payload)
 
     def json(self) -> dict[str, Any]:
         return self._payload
@@ -45,88 +48,111 @@ class FakeSession:
     def close(self) -> None:
         self.closed = True
 
+    def __enter__(self) -> "FakeSession":
+        return self
+
+    def __exit__(self, *args: Any) -> None:
+        self.close()
+
+
+@pytest.fixture
+def mock_batch(monkeypatch: pytest.MonkeyPatch) -> Callable[[list[Any]], FakeSession]:
+    def create_sessions(responses: list[Any]) -> FakeSession:
+        provider = FakeSession(responses)
+        storage = FakeSession([])
+        storage.responses = provider.responses
+        storage.calls = provider.calls
+        monkeypatch.setattr(requests, "Session", lambda: storage)
+        return provider
+
+    return create_sessions
+
 
 def settings() -> Settings:
-    return Settings(
-        assemblyai_api_key="assembly-secret",
-        opencode_api_key="",
-    )
+    return Settings(sarvam_api_key="sarvam-test-key")
+
+
+@pytest.fixture
+def audio_path(tmp_path: Path) -> Path:
+    path = tmp_path / "call.wav"
+    with wave.open(str(path), "wb") as recording:
+        recording.setparams((1, 2, 8000, 0, "NONE", "not compressed"))
+        recording.writeframes(b"\x00\x00" * 8000 * 4)
+    return path
 
 
 def completed_response() -> dict[str, Any]:
     return {
-        "id": "transcript-id",
-        "status": "completed",
-        "speech_model_used": "assemblyai-stt-3-7",
-        "audio_duration": 4,
-        "words": [
-            {
-                "speaker": "A",
-                "text": "Hello",
-                "start": 0,
-                "end": 500,
-                "confidence": 0.95,
-                "speaker_confidence": 0.9,
-            },
-            {
-                "speaker": "A",
-                "text": "there.",
-                "start": 500,
-                "end": 1000,
-                "confidence": 0.9,
-                "speaker_confidence": 0.95,
-            },
-            {
-                "speaker": "B",
-                "text": "Hi.",
-                "start": 900,
-                "end": 1400,
-                "confidence": 0.92,
-                "speaker_confidence": 0.7,
-            },
-            {
-                "speaker": "A",
-                "text": "How",
-                "start": 1400,
-                "end": 1900,
-                "confidence": 0.95,
-                "speaker_confidence": 0.94,
-            },
-            {
-                "speaker": "A",
-                "text": "are",
-                "start": 1900,
-                "end": 2400,
-                "confidence": 0.96,
-                "speaker_confidence": 0.93,
-            },
-            {
-                "speaker": "A",
-                "text": "you?",
-                "start": 2400,
-                "end": 3000,
-                "confidence": 0.75,
-                "speaker_confidence": 0.92,
-            },
-        ],
+        "language_code": "ta-IN",
+        "diarized_transcript": {
+            "entries": [
+                {
+                    "speaker_id": "0",
+                    "transcript": "வணக்கம், this is your bank.",
+                    "start_time_seconds": 0.0,
+                    "end_time_seconds": 1.0,
+                },
+                {
+                    "speaker_id": "1",
+                    "transcript": "யார் பேசுறது?",
+                    "start_time_seconds": 0.9,
+                    "end_time_seconds": 1.4,
+                },
+                {
+                    "speaker_id": "0",
+                    "transcript": "OTP இப்போ சொல்லுங்க.",
+                    "start_time_seconds": 1.4,
+                    "end_time_seconds": 3.0,
+                },
+            ]
+        },
     }
 
 
-def successful_responses() -> list[Any]:
-    return [
-        FakeResponse({"upload_url": "https://upload.example/audio"}),
-        FakeResponse({"id": "transcript-id", "status": "queued"}),
-        FakeResponse({"id": "transcript-id", "status": "processing"}),
+def successful_responses(
+    *, running: bool = False, file_name: str = "call.wav"
+) -> list[Any]:
+    responses = [
+        FakeResponse({"job_id": "job-1", "job_state": "Accepted"}, 202),
+        FakeResponse(
+            {
+                "storage_container_type": "Azure_V1",
+                "upload_urls": {
+                    file_name: {"file_url": "https://storage.example/audio"}
+                },
+            }
+        ),
+        FakeResponse({}, 201),
+        FakeResponse({"job_state": "Pending"}),
+        FakeResponse(
+            {
+                "job_state": "Completed",
+                "job_details": [
+                    {"state": "Success", "outputs": [{"file_name": "0.json"}]}
+                ],
+            }
+        ),
+        FakeResponse(
+            {
+                "download_urls": {
+                    "0.json": {"file_url": "https://storage.example/output"}
+                }
+            }
+        ),
         FakeResponse(completed_response()),
     ]
+    if running:
+        responses.insert(4, FakeResponse({"job_state": "Running"}))
+    return responses
 
 
-def test_transcribe_uploads_polls_and_builds_word_level_turns(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_transcribe_preserves_switches_and_speaker_turns(
+    audio_path: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mock_batch: Callable[[list[Any]], FakeSession],
 ) -> None:
-    audio_path = tmp_path / "call.wav"
-    audio_path.write_bytes(b"audio-bytes")
-    session = FakeSession(successful_responses())
+    session = mock_batch(successful_responses(running=True))
     monkeypatch.setattr("scam_call_analysis.transcription.time.sleep", lambda _: None)
 
     transcript = transcribe(
@@ -136,43 +162,154 @@ def test_transcribe_uploads_polls_and_builds_word_level_turns(
         session=session,
     )
 
-    assert len(session.calls) == 4
-    upload_call, submit_call, _, _ = session.calls
-    assert upload_call[2]["data"] == b"audio-bytes"
-    assert upload_call[2]["headers"]["authorization"] == "assembly-secret"
-    assert submit_call[2]["json"]["language_code"] == "en"
-    assert "speakers_expected" not in submit_call[2]["json"]
-    assert submit_call[2]["json"]["speaker_options"] == {
-        "min_speakers_expected": 2,
-        "max_speakers_expected": 2,
-        "include_speaker_confidence": True,
+    assert len(session.calls) == 8
+    create, _, upload, _, _, _, download_urls, download = session.calls
+    assert create[1] == "https://api.sarvam.ai/speech-to-text/job/v1"
+    assert create[2]["headers"]["api-subscription-key"] == "sarvam-test-key"
+    assert create[2]["json"]["job_parameters"] == {
+        "model": "saaras:v4",
+        "language_code": "unknown",
+        "mode": "codemix",
+        "with_diarization": True,
+        "num_speakers": 2,
     }
+    assert upload[:2] == ("PUT", "https://storage.example/audio")
+    assert upload[2]["data"] == audio_path.read_bytes()
+    assert upload[2]["headers"] == {
+        "content-type": "audio/wav",
+        "x-ms-blob-type": "BlockBlob",
+    }
+    assert download_urls[2]["json"]["files"] == ["0.json"]
+    assert download[:2] == ("GET", "https://storage.example/output")
+    assert "api-subscription-key" not in download[2]["headers"]
 
     assert transcript.call_id == "call"
     assert transcript.duration_ms == 4000
-    assert transcript.model == "assemblyai-stt-3-7"
+    assert transcript.provider == "sarvam"
+    assert transcript.model == "saaras:v4"
+    assert transcript.language == "ta-IN"
     assert len(transcript.turns) == 3
     first, second, third = transcript.turns
     assert (first.speaker, first.text, first.start_ms, first.end_ms) == (
-        "A",
-        "Hello there.",
+        "0",
+        "வணக்கம், this is your bank.",
         0,
         1000,
     )
-    assert first.confidence == pytest.approx(0.925)
+    assert first.confidence is None
     assert first.overlap is True
-    assert second.text == "Hi."
-    assert second.uncertain is True
+    assert second.speaker == "1"
     assert second.overlap is True
-    assert third.text == "How are you?"
-    assert third.uncertain is True
+    assert third.speaker == first.speaker
+    assert third.text == "OTP இப்போ சொல்லுங்க."
+    assert third.overlap is False
 
 
-def test_cached_transcript_makes_no_api_calls(tmp_path: Path) -> None:
+def test_mp3_duration_keeps_late_speech_and_trailing_silence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     audio_path = tmp_path / "call.mp3"
-    audio_path.write_bytes(b"audio-bytes")
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-nostdin",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "anoisesrc=r=16000:a=0.6:duration=3:seed=42",
+            "-f",
+            "lavfi",
+            "-i",
+            "anullsrc=r=16000:cl=mono:d=19",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:sample_rate=16000:duration=1",
+            "-f",
+            "lavfi",
+            "-i",
+            "anullsrc=r=16000:cl=mono:d=7",
+            "-filter_complex",
+            "[0:a][1:a][2:a][3:a]concat=n=4:v=0:a=1",
+            "-c:a",
+            "libmp3lame",
+            "-q:a",
+            "2",
+            "-write_xing",
+            "0",
+            str(audio_path),
+        ],
+        check=True,
+    )
+    responses = successful_responses(file_name="call.mp3")
+    result = completed_response()
+    result["diarized_transcript"]["entries"][-1].update(
+        start_time_seconds=22, end_time_seconds=23
+    )
+    responses[-1] = FakeResponse(result)
+    monkeypatch.setattr(
+        requests.Session, "send", lambda *_args, **_kwargs: responses.pop(0)
+    )
+
+    transcript = transcribe(audio_path, settings=settings(), use_cache=False)
+
+    assert transcript.turns[-1].end_ms == 23_000
+    assert 30_000 <= transcript.duration_ms < 30_200
+
+
+def test_presigned_storage_requests_do_not_inherit_sarvam_credentials(
+    audio_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    responses = iter(successful_responses())
+    sent = []
+
+    def send(session, request, **kwargs):
+        sent.append(request)
+        return next(responses)
+
+    monkeypatch.setattr(requests.Session, "send", send)
+    with requests.Session() as session:
+        session.headers["api-subscription-key"] = "session-test-key"
+        session.headers["Authorization"] = "Bearer storage-should-not-get-this"
+        transcribe(audio_path, settings=settings(), use_cache=False, session=session)
+
+    storage = [
+        request
+        for request in sent
+        if request.url.startswith("https://storage.example/")
+    ]
+    assert [request.method for request in storage] == ["PUT", "GET"]
+    assert all("api-subscription-key" not in request.headers for request in storage)
+    assert all("Authorization" not in request.headers for request in storage)
+
+
+def test_overlap_survives_rounding_to_the_same_millisecond(
+    audio_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    responses = successful_responses()
+    result = completed_response()
+    entries = result["diarized_transcript"]["entries"]
+    entries[0]["end_time_seconds"] = 1.0004
+    entries[1]["start_time_seconds"] = 0.9996
+    responses[-1] = FakeResponse(result)
+    monkeypatch.setattr(
+        requests.Session, "send", lambda *_args, **_kwargs: responses.pop(0)
+    )
+
+    transcript = transcribe(audio_path, settings=settings(), use_cache=False)
+
+    first, second, third = transcript.turns
+    assert first.end_ms == second.start_ms == 1000
+    assert (first.overlap, second.overlap, third.overlap) == (True, True, False)
+
+
+def test_cached_transcript_makes_no_api_calls(
+    audio_path: Path, tmp_path: Path, mock_batch: Callable[[list[Any]], FakeSession]
+) -> None:
     cache_dir = tmp_path / "cache"
-    first_session = FakeSession(successful_responses())
+    first_session = mock_batch(successful_responses())
 
     first = transcribe(
         audio_path,
@@ -193,17 +330,14 @@ def test_cached_transcript_makes_no_api_calls(tmp_path: Path) -> None:
 
 
 def test_transient_connection_failure_is_retried_once(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    audio_path: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mock_batch: Callable[[list[Any]], FakeSession],
 ) -> None:
-    audio_path = tmp_path / "call.wav"
-    audio_path.write_bytes(b"audio-bytes")
-    session = FakeSession(
-        [
-            requests.ConnectionError("temporary"),
-            *successful_responses()[:2],
-            FakeResponse(completed_response()),
-        ]
-    )
+    responses = successful_responses()
+    responses.insert(4, requests.ConnectionError("temporary"))
+    session = mock_batch(responses)
     monkeypatch.setattr("scam_call_analysis.transcription.time.sleep", lambda _: None)
 
     transcript = transcribe(
@@ -214,59 +348,96 @@ def test_transient_connection_failure_is_retried_once(
     )
 
     assert transcript.call_id == "call"
-    assert len(session.calls) == 4
+    assert len(session.calls) == 8
+    assert session.calls[4][:2] == session.calls[5][:2]
 
 
-def test_permanent_api_error_is_not_retried(tmp_path: Path) -> None:
-    audio_path = tmp_path / "call.wav"
-    audio_path.write_bytes(b"audio-bytes")
-    session = FakeSession([FakeResponse({"error": "bad request"}, status_code=400)])
+def test_retry_after_http_date_is_honored(
+    audio_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mock_batch: Callable[[list[Any]], FakeSession],
+) -> None:
+    responses = successful_responses()
+    responses.insert(
+        4, FakeResponse({}, 503, {"Retry-After": formatdate(1_004, usegmt=True)})
+    )
+    session = mock_batch(responses)
+    waits = []
+    monkeypatch.setattr("scam_call_analysis.transcription.time.time", lambda: 1_000)
+    monkeypatch.setattr("scam_call_analysis.transcription.time.sleep", waits.append)
 
-    with pytest.raises(RuntimeError, match="HTTP 400"):
+    result = transcribe(
+        audio_path,
+        duration_ms=4000,
+        settings=settings(),
+        use_cache=False,
+        session=session,
+    )
+
+    assert result.call_id == "call"
+    assert waits == [4]
+    assert len(session.calls) == 8
+
+
+def test_retry_after_does_not_outlast_the_poll_deadline(
+    audio_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mock_batch: Callable[[list[Any]], FakeSession],
+) -> None:
+    session = mock_batch(
+        [
+            *successful_responses()[:4],
+            FakeResponse({}, 503, {"Retry-After": "3600"}),
+        ]
+    )
+    waits = []
+    monkeypatch.setattr("scam_call_analysis.transcription.time.sleep", waits.append)
+
+    with pytest.raises(TimeoutError, match="transcription did not complete"):
         transcribe(
             audio_path,
+            duration_ms=4000,
             settings=settings(),
-            cache_dir=tmp_path / "cache",
+            use_cache=False,
             session=session,
         )
+
+    assert waits == []
+    assert len(session.calls) == 5
+
+
+@pytest.mark.parametrize("status", [400, 503])
+def test_batch_creation_is_not_retried(audio_path: Path, status: int) -> None:
+    session = FakeSession([FakeResponse({"error": "failed"}, status_code=status)])
+
+    with pytest.raises(RuntimeError, match=f"HTTP {status}"):
+        transcribe(audio_path, settings=settings(), use_cache=False, session=session)
 
     assert len(session.calls) == 1
 
 
-def test_transcription_error_status_is_reported(tmp_path: Path) -> None:
-    audio_path = tmp_path / "call.wav"
-    audio_path.write_bytes(b"audio-bytes")
-    session = FakeSession(
+def test_transcription_error_status_is_reported(
+    audio_path: Path, mock_batch: Callable[[list[Any]], FakeSession]
+) -> None:
+    session = mock_batch(
         [
-            FakeResponse({"upload_url": "https://upload.example/audio"}),
-            FakeResponse({"id": "transcript-id"}),
-            FakeResponse({"status": "error", "error": "cannot transcribe"}),
+            *successful_responses()[:4],
+            FakeResponse({"job_state": "Failed", "error_message": "cannot transcribe"}),
         ]
     )
 
-    with pytest.raises(RuntimeError, match="cannot transcribe"):
-        transcribe(
-            audio_path,
-            settings=settings(),
-            cache_dir=tmp_path / "cache",
-            session=session,
-        )
+    with pytest.raises(RuntimeError, match="transcription job failed"):
+        transcribe(audio_path, settings=settings(), use_cache=False, session=session)
 
 
-def test_missing_response_field_is_reported(tmp_path: Path) -> None:
-    audio_path = tmp_path / "call.wav"
-    audio_path.write_bytes(b"audio-bytes")
+def test_missing_speaker_labels_are_reported(
+    audio_path: Path, tmp_path: Path, mock_batch: Callable[[list[Any]], FakeSession]
+) -> None:
     response = completed_response()
-    del response["audio_duration"]
-    session = FakeSession(
-        [
-            FakeResponse({"upload_url": "https://upload.example/audio"}),
-            FakeResponse({"id": "transcript-id"}),
-            FakeResponse(response),
-        ]
-    )
+    del response["diarized_transcript"]
+    session = mock_batch([*successful_responses()[:-1], FakeResponse(response)])
 
-    with pytest.raises(RuntimeError, match="audio_duration"):
+    with pytest.raises(RuntimeError, match="no diarized speaker segments"):
         transcribe(
             audio_path,
             settings=settings(),
@@ -274,48 +445,59 @@ def test_missing_response_field_is_reported(tmp_path: Path) -> None:
             session=session,
         )
 
+    assert not list((tmp_path / "cache").glob("*.json"))
 
-def test_utterance_words_are_used_when_top_level_words_are_missing() -> None:
-    turns = build_turns(
-        {
-            "utterances": [
-                {
-                    "speaker": "A",
-                    "text": "Hello. Hi.",
-                    "start": 0,
-                    "end": 1000,
-                    "words": [
-                        {"speaker": "A", "text": "Hello.", "start": 0, "end": 400},
-                        {"speaker": "B", "text": "Hi.", "start": 500, "end": 1000},
-                    ],
-                }
-            ]
-        }
+
+def test_invalid_cached_transcript_is_refetched(
+    audio_path: Path, tmp_path: Path, mock_batch: Callable[[list[Any]], FakeSession]
+) -> None:
+    cache_dir = tmp_path / "cache"
+    responses = successful_responses()
+    first = transcribe(
+        audio_path,
+        settings=settings(),
+        cache_dir=cache_dir,
+        session=mock_batch(responses),
+    )
+    (cache_path,) = cache_dir.glob("*.json")
+    invalid = completed_response()
+    invalid["diarized_transcript"]["entries"][-1]["end_time_seconds"] = 5.0
+    save_json_object(cache_path, invalid)
+
+    session = mock_batch(responses)
+    result = transcribe(
+        audio_path, settings=settings(), cache_dir=cache_dir, session=session
     )
 
-    assert [(turn.speaker, turn.text) for turn in turns] == [
-        ("A", "Hello."),
-        ("B", "Hi."),
-    ]
+    assert len(session.calls) == 7
+    assert result == first
+    assert load_json_object(cache_path) == completed_response()
 
 
-def test_utterance_fallback_marks_low_confidence() -> None:
-    turns = build_turns(
+def test_transcription_flags_overlap_across_nonadjacent_segments(
+    audio_path: Path, mock_batch: Callable[[list[Any]], FakeSession]
+) -> None:
+    response = completed_response()
+    entries = response["diarized_transcript"]["entries"]
+    entries[0]["end_time_seconds"] = 2
+    entries[2]["start_time_seconds"] = 1.5
+    entries.append(
         {
-            "utterances": [
-                {
-                    "speaker": "A",
-                    "text": "Uncertain text",
-                    "start": 0,
-                    "end": 1000,
-                    "confidence": 0.5,
-                }
-            ]
+            "speaker_id": "1",
+            "transcript": "No.",
+            "start_time_seconds": 1.9,
+            "end_time_seconds": 2.5,
         }
     )
+    entries.reverse()
+    session = mock_batch([*successful_responses()[:-1], FakeResponse(response)])
 
-    assert len(turns) == 1
-    assert turns[0].uncertain is True
+    transcript = transcribe(
+        audio_path, settings=settings(), use_cache=False, session=session
+    )
+
+    assert [turn.start_ms for turn in transcript.turns] == [0, 900, 1500, 1900]
+    assert all(turn.overlap for turn in transcript.turns)
 
 
 @pytest.mark.parametrize("contents", ["[]", "not json"])

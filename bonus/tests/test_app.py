@@ -3,6 +3,7 @@ import io
 import json
 from pathlib import Path
 import stat
+import subprocess
 from threading import Barrier
 import time
 import wave
@@ -17,6 +18,7 @@ import scam_call_analysis.transcription as transcription_module
 from scam_call_analysis.schemas import AnalysisResult, Evidence, Transcript
 
 APP_PATH = Path(app.__file__)
+MIXED_QUOTE = "OTP இப்போ சொல்லுங்க."
 
 
 @pytest.fixture(autouse=True)
@@ -39,15 +41,16 @@ def wav_bytes(duration_seconds: float = 0.25) -> bytes:
 def transcript() -> Transcript:
     return Transcript(
         call_id="app-test",
-        provider="assemblyai",
-        model="assemblyai-stt-3-7",
+        language="ta-IN",
+        provider="sarvam",
+        model="saaras:v4",
         duration_ms=3000,
         turns=[
             {
                 "speaker": "A",
                 "start_ms": 1000,
                 "end_ms": 1900,
-                "text": "Read me the OTP immediately.",
+                "text": f"This is your bank. {MIXED_QUOTE}",
             },
             {
                 "speaker": "B",
@@ -62,8 +65,8 @@ def transcript() -> Transcript:
 def analysis_result() -> AnalysisResult:
     return AnalysisResult(
         call_id="app-test",
-        provider="opencode-go",
-        model="glm-5.3-flash",
+        provider="sarvam",
+        model="sarvam-105b",
         caller_speaker="A",
         recipient_speaker="B",
         llm_risk_level="High",
@@ -75,10 +78,9 @@ def analysis_result() -> AnalysisResult:
                 "speaker": "A",
                 "start_ms": 1000,
                 "end_ms": 1900,
-                "quote": "Read me the OTP immediately.",
+                "quote": MIXED_QUOTE,
             }
         ],
-        rules={"score": 0, "risk_level": "Low", "matches": []},
     )
 
 
@@ -87,12 +89,11 @@ def find_button(at: AppTest, label: str):
 
 
 def mock_successful_pipeline(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ASSEMBLYAI_API_KEY", "assembly-secret")
-    monkeypatch.setenv("OPENCODE_API_KEY", "go-secret")
+    monkeypatch.setenv("SARVAM_API_KEY", "sarvam-test-key")
     monkeypatch.setattr(
         transcription_module,
         "transcribe",
-        lambda audio_path, *, call_id, settings: transcript(),
+        lambda audio_path, *, call_id, duration_ms, settings: transcript(),
     )
     monkeypatch.setattr(
         analysis_module,
@@ -151,16 +152,14 @@ def test_timestamp_and_evidence_helpers() -> None:
     assert app.evidence_turn_keys([evidence]) == {("A", 0, 900)}
 
 
-def test_app_warns_when_api_keys_are_missing(
+def test_app_warns_when_sarvam_key_is_missing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.delenv("ASSEMBLYAI_API_KEY", raising=False)
-    monkeypatch.delenv("OPENCODE_API_KEY", raising=False)
+    monkeypatch.delenv("SARVAM_API_KEY", raising=False)
     at = AppTest.from_file(APP_PATH).run()
 
     assert not at.exception
-    assert "ASSEMBLYAI_API_KEY" in at.warning[0].value
-    assert "OPENCODE_API_KEY" in at.warning[0].value
+    assert "SARVAM_API_KEY" in at.warning[0].value
 
 
 def test_password_matches_requires_exact_nonempty_expected() -> None:
@@ -206,7 +205,7 @@ def test_app_renders_result_and_evidence_playback(
 
     at = AppTest.from_file(APP_PATH).run()
     assert not at.get("audio")
-    assert "Audio and transcript text are sent to AssemblyAI" in at.markdown[-1].value
+    assert "Audio and transcript text are sent to Sarvam AI" in at.markdown[-1].value
     at.file_uploader[0].set_value(("app-test.wav", wav_bytes(), "audio/wav"))
     at.run()
     assert len(at.get("audio")) == 1
@@ -217,10 +216,12 @@ def test_app_renders_result_and_evidence_playback(
     assert all(button.label != "Analyze Call" for button in at.button)
     assert not find_button(at, "Start Over").disabled
     assert len(at.get("audio")) == 1
-    assert "Audio and transcript text are sent to AssemblyAI" in at.markdown[-1].value
+    assert "Audio and transcript text are sent to Sarvam AI" in at.markdown[-1].value
     markdown = "\n".join(element.value for element in at.markdown)
     assert "Scam risk" in markdown
     assert "The caller requests credentials under pressure." in markdown
+    assert f"This is your bank. {MIXED_QUOTE}" in markdown
+    assert f"“{MIXED_QUOTE}”" in markdown
     assert "transcript-line suspicious" in markdown
     assert ".risk-panel" not in markdown
     delivered_html = "\n".join(element.value for element in at.html)
@@ -250,11 +251,17 @@ def test_voice_detection_is_opt_in_and_preserves_results_on_daily_limit(
     )
     voice_transcript = Transcript(
         call_id="app-test",
-        provider="assemblyai",
-        model="test",
+        language="hi-IN",
+        provider="sarvam",
+        model="saaras:v4",
         duration_ms=32_000,
         turns=[
-            {"speaker": "A", "start_ms": 1_000, "end_ms": 5_000, "text": "First"},
+            {
+                "speaker": "A",
+                "start_ms": 1_000,
+                "end_ms": 5_000,
+                "text": "नमस्ते, this is your bank.",
+            },
             {"speaker": "B", "start_ms": 5_000, "end_ms": 6_000, "text": "Short"},
             {
                 "speaker": "B",
@@ -263,7 +270,12 @@ def test_voice_detection_is_opt_in_and_preserves_results_on_daily_limit(
                 "text": "Overlapping",
                 "overlap": True,
             },
-            {"speaker": "A", "start_ms": 12_000, "end_ms": 17_000, "text": "Timeout"},
+            {
+                "speaker": "A",
+                "start_ms": 12_000,
+                "end_ms": 17_000,
+                "text": "OTP बताइए।",
+            },
             {"speaker": "B", "start_ms": 17_000, "end_ms": 22_000, "text": "Uncertain"},
             {"speaker": "A", "start_ms": 22_000, "end_ms": 27_000, "text": "Limited"},
             {"speaker": "B", "start_ms": 27_000, "end_ms": 32_000, "text": "Not sent"},
@@ -402,12 +414,11 @@ def test_analyze_button_reenabled_after_new_upload(
 def test_analyze_button_reenabled_after_analysis_failure(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("ASSEMBLYAI_API_KEY", "assembly-secret")
-    monkeypatch.setenv("OPENCODE_API_KEY", "go-secret")
+    monkeypatch.setenv("SARVAM_API_KEY", "sarvam-test-key")
     monkeypatch.setattr(
         transcription_module,
         "transcribe",
-        lambda audio_path, *, call_id, settings: transcript(),
+        lambda audio_path, *, call_id, duration_ms, settings: transcript(),
     )
 
     def fail_analysis(source_transcript, *, settings):
@@ -429,8 +440,7 @@ def test_analyze_button_reenabled_after_analysis_failure(
 def test_app_rejects_upload_longer_than_five_minutes(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("ASSEMBLYAI_API_KEY", "assembly-secret")
-    monkeypatch.setenv("OPENCODE_API_KEY", "go-secret")
+    monkeypatch.setenv("SARVAM_API_KEY", "sarvam-test-key")
 
     def fail_if_called(*args: object, **kwargs: object) -> None:
         raise AssertionError(
@@ -454,14 +464,14 @@ def test_probe_duration_reports_missing_ffmpeg_and_timeouts(
     def raise_missing_ffprobe(*args: object, **kwargs: object) -> None:
         raise FileNotFoundError("ffprobe")
 
-    monkeypatch.setattr(app.subprocess, "run", raise_missing_ffprobe)
+    monkeypatch.setattr(subprocess, "run", raise_missing_ffprobe)
     with pytest.raises(RuntimeError, match="FFmpeg/ffprobe is required"):
         app.probe_duration_seconds(Path("call.wav"))
 
     def raise_timeout(*args: object, **kwargs: object) -> None:
-        raise app.subprocess.TimeoutExpired("ffprobe", 10)
+        raise subprocess.TimeoutExpired("ffprobe", 10)
 
-    monkeypatch.setattr(app.subprocess, "run", raise_timeout)
+    monkeypatch.setattr(subprocess, "run", raise_timeout)
     with pytest.raises(RuntimeError, match="Could not read the uploaded audio"):
         app.probe_duration_seconds(Path("call.wav"))
 

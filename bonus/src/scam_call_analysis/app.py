@@ -3,10 +3,8 @@
 from dataclasses import dataclass, field
 from html import escape
 import hmac
-import math
 import os
 from pathlib import Path
-import subprocess
 import tempfile
 from threading import Lock
 from typing import Any
@@ -18,7 +16,11 @@ from scam_call_analysis.analysis import analyze
 from scam_call_analysis.config import Settings
 from scam_call_analysis.indicators import INDICATOR_DESCRIPTIONS
 from scam_call_analysis.schemas import AnalysisResult, Evidence, SpeakerTurn, Transcript
-from scam_call_analysis.transcription import transcribe
+from scam_call_analysis.transcription import (
+    AUDIO_MIME_TYPES,
+    probe_duration_seconds,
+    transcribe,
+)
 from scam_call_analysis.voice_detection import (
     LIKELY_AI_GENERATED,
     VoiceClip,
@@ -29,9 +31,7 @@ from scam_call_analysis.voice_detection import (
 )
 
 MAX_AUDIO_SECONDS = 300.0
-SUPPORTED_UPLOAD_EXTENSIONS = {".wav", ".mp3"}
 UPLOAD_DIRECTORY = Path(".cache/uploads")
-FFPROBE_TIMEOUT_SECONDS = 10
 
 PAGE_CSS = """
 .block-container {
@@ -177,16 +177,6 @@ main h2.section-title {
 """
 
 
-def missing_api_keys() -> list[str]:
-    """Return required API key variable names that are not set."""
-
-    return [
-        name
-        for name in ("ASSEMBLYAI_API_KEY", "OPENCODE_API_KEY")
-        if not os.environ.get(name, "").strip()
-    ]
-
-
 def password_matches(provided: str, expected: str) -> bool:
     """Return True only when a non-empty expected password matches."""
 
@@ -220,18 +210,16 @@ def audio_mime_type(file_name: str) -> str:
     """Return the browser MIME type for a supported upload."""
 
     extension = upload_extension(file_name)
-    if extension == ".wav":
-        return "audio/wav"
-    if extension == ".mp3":
-        return "audio/mpeg"
-    raise ValueError("Upload must be a WAV or MP3 file")
+    if extension not in AUDIO_MIME_TYPES:
+        raise ValueError("Upload must be a WAV or MP3 file")
+    return AUDIO_MIME_TYPES[extension]
 
 
 def write_private_audio(audio: bytes, file_name: str) -> Path:
     """Write upload bytes to a short-lived owner-only file for the API pipeline."""
 
     extension = upload_extension(file_name)
-    if extension not in SUPPORTED_UPLOAD_EXTENSIONS:
+    if extension not in AUDIO_MIME_TYPES:
         raise ValueError("Upload must be a WAV or MP3 file")
     if not audio:
         raise ValueError("Upload must not be empty")
@@ -252,46 +240,8 @@ def write_private_audio(audio: bytes, file_name: str) -> Path:
     return temporary_path
 
 
-def probe_duration_seconds(audio_path: Path) -> float:
-    """Read audio duration with ffprobe, rejecting unreadable media."""
-
-    try:
-        result = subprocess.run(
-            [
-                "ffprobe",
-                "-v",
-                "error",
-                "-show_entries",
-                "format=duration",
-                "-of",
-                "default=noprint_wrappers=1:nokey=1",
-                str(audio_path),
-            ],
-            capture_output=True,
-            text=True,
-            timeout=FFPROBE_TIMEOUT_SECONDS,
-            check=False,
-        )
-    except FileNotFoundError as error:
-        raise RuntimeError(
-            "FFmpeg/ffprobe is required to check call length. Install FFmpeg, "
-            "then try again."
-        ) from error
-    except subprocess.SubprocessError as error:
-        raise RuntimeError("Could not read the uploaded audio duration") from error
-    if result.returncode != 0:
-        raise RuntimeError("Could not read the uploaded audio duration")
-    try:
-        duration = float(result.stdout.strip())
-    except ValueError as error:
-        raise RuntimeError("Could not read the uploaded audio duration") from error
-    if not math.isfinite(duration) or duration < 0:
-        raise RuntimeError("Could not read the uploaded audio duration")
-    return duration
-
-
-def ensure_short_call(audio_path: Path) -> None:
-    """Reject audio longer than the prototype's five-minute limit."""
+def ensure_short_call(audio_path: Path) -> int:
+    """Return the duration in milliseconds, enforcing the five-minute limit."""
 
     duration = probe_duration_seconds(audio_path)
     if duration > MAX_AUDIO_SECONDS:
@@ -299,6 +249,7 @@ def ensure_short_call(audio_path: Path) -> None:
             "This prototype accepts calls up to 5 minutes. "
             f"The uploaded file is {duration / 60:.1f} minutes long."
         )
+    return round(duration * 1000)
 
 
 def format_timestamp(milliseconds: int) -> str:
@@ -393,8 +344,8 @@ def render_header() -> None:
         <header class="app-header">
           <h1 class="app-title">Scam Call Review</h1>
           <p class="app-intro">
-            Upload a two-person English phone call to see a speaker-labelled
-            transcript, a risk level, and the evidence behind it.
+            Review a two-person call in English, Hindi, Tamil, or Telugu.
+            Speakers can switch between English and any one of these Indian languages.
           </p>
         </header>
         """,
@@ -415,9 +366,9 @@ def render_privacy_note() -> None:
     st.markdown(
         """
         <footer class="privacy-note">
-          Audio and transcript text are sent to AssemblyAI and OpenCode Go.
+          Audio and transcript text are sent to Sarvam AI.
           Hosted responses, including transcript and analysis text, are cached
-          in the owner-only .cache directory until you delete them.
+          in private folders under .cache until you delete them.
           Use synthetic or consented recordings only.
         </footer>
         """,
@@ -595,9 +546,7 @@ def render_voice_detection(
 
     try:
         action.empty()
-        settings = Settings.from_env(
-            require_assemblyai_key=False, require_opencode_key=False
-        )
+        settings = Settings.from_env(require_sarvam_key=False)
         with (
             feedback,
             st.spinner("Checking voice clips…"),
@@ -631,10 +580,11 @@ def analyze_upload(
 
     temporary_path = write_private_audio(audio, file_name)
     try:
-        ensure_short_call(temporary_path)
+        duration_ms = ensure_short_call(temporary_path)
         transcript = transcribe(
             temporary_path,
             call_id=Path(file_name).stem,
+            duration_ms=duration_ms,
             settings=settings,
         )
         result = analyze(transcript, settings=settings)
@@ -671,12 +621,11 @@ def render() -> None:
         if not render_password_gate():
             return
 
-        missing_keys = missing_api_keys()
-        if missing_keys:
+        missing_key = not os.environ.get("SARVAM_API_KEY", "").strip()
+        if missing_key:
             st.warning(
-                "Set the required API keys before analyzing a call: "
-                + ", ".join(missing_keys)
-                + ". Copy .env.example to the Git-ignored .env file, then run Streamlit "
+                "Set SARVAM_API_KEY before analyzing a call. "
+                "Add it to the Git-ignored .env file, then run Streamlit "
                 "with `uv run --env-file .env streamlit run "
                 "src/scam_call_analysis/app.py`."
             )
@@ -698,7 +647,7 @@ def render() -> None:
             if "uploaded_audio" not in st.session_state:
                 st.session_state["uploaded_audio"] = uploaded.read()
             audio = st.session_state["uploaded_audio"]
-            if audio and upload_extension(uploaded.name) in SUPPORTED_UPLOAD_EXTENSIONS:
+            if audio and upload_extension(uploaded.name) in AUDIO_MIME_TYPES:
                 with upload_column:
                     render_player(audio, uploaded.name)
 
@@ -716,7 +665,7 @@ def render() -> None:
                 type="primary",
                 on_click=request_analysis,
                 args=(signature,),
-                disabled=bool(missing_keys) or uploaded is None or request is not None,
+                disabled=missing_key or uploaded is None or request is not None,
             )
         if error_message := st.session_state.get("analysis_error"):
             st.error(error_message)
@@ -726,7 +675,7 @@ def render() -> None:
 
         render_privacy_note()
 
-        if uploaded is None or request is None or missing_keys or result is not None:
+        if uploaded is None or request is None or missing_key or result is not None:
             return
         try:
             with spinner_slot.container(), st.spinner("Analyzing call…"):

@@ -23,13 +23,13 @@ def main() -> None:
         transcript = transcribe(
             args.audio_path,
             call_id=args.call_id,
-            settings=Settings.from_env(require_opencode_key=False),
+            settings=Settings.from_env(),
             use_cache=not args.no_cache,
         )
         output = transcript.model_dump_json(indent=2) + "\n"
         if args.output:
             args.output.parent.mkdir(parents=True, exist_ok=True)
-            args.output.write_text(output)
+            args.output.write_text(output, encoding="utf-8")
     except (
         OSError,
         RuntimeError,
