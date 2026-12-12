@@ -11,28 +11,28 @@ import scripts.transcribe as cli
 def make_transcript() -> Transcript:
     return Transcript(
         call_id="call",
-        provider="assemblyai",
-        model="assemblyai-stt-3-7",
+        language="te-IN",
+        provider="sarvam",
+        model="saaras:v4",
         duration_ms=1000,
         turns=[
             {
                 "speaker": "A",
                 "start_ms": 0,
                 "end_ms": 1000,
-                "text": "Hello.",
+                "text": "హలో, this is my number.",
             }
         ],
     )
 
 
-def test_cli_writes_transcript_without_opencode_key(
+def test_cli_writes_mixed_transcript(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     audio_path = tmp_path / "call.wav"
     audio_path.write_bytes(b"audio")
     output_path = tmp_path / "result.json"
-    monkeypatch.setenv("ASSEMBLYAI_API_KEY", "assembly-secret")
-    monkeypatch.delenv("OPENCODE_API_KEY", raising=False)
+    monkeypatch.setenv("SARVAM_API_KEY", "sarvam-test-key")
     monkeypatch.setattr(
         sys,
         "argv",
@@ -57,7 +57,8 @@ def test_cli_writes_transcript_without_opencode_key(
     assert captured["use_cache"] is False
     result = json.loads(output_path.read_text())
     assert result["call_id"] == "call"
-    assert result["turns"][0]["text"] == "Hello."
+    assert result["language"] == "te-IN"
+    assert result["turns"][0]["text"] == "హలో, this is my number."
     assert str(output_path) in capsys.readouterr().out
 
 
@@ -66,8 +67,7 @@ def test_cli_reports_output_write_errors(
 ) -> None:
     audio_path = tmp_path / "call.wav"
     audio_path.write_bytes(b"audio")
-    monkeypatch.setenv("ASSEMBLYAI_API_KEY", "assembly-secret")
-    monkeypatch.delenv("OPENCODE_API_KEY", raising=False)
+    monkeypatch.setenv("SARVAM_API_KEY", "sarvam-test-key")
     monkeypatch.setattr(
         sys,
         "argv",

@@ -59,6 +59,14 @@ def test_mixed_protective_and_malicious_clauses_are_not_suppressed() -> None:
     assert Indicator.URGENCY_THREATS_OR_PRESSURE in indicators
 
 
+def test_rules_recognize_a_request_for_a_six_digit_code() -> None:
+    result = assess_rules(
+        transcript("Read me the six-digit code we just sent to your phone.")
+    )
+
+    assert Indicator.CREDENTIAL_REQUEST in {match.indicator for match in result.matches}
+
+
 @pytest.mark.parametrize(
     "text",
     [

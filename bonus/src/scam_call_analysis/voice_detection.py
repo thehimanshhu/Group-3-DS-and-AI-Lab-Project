@@ -1,8 +1,10 @@
-"""Clip diarized speech and request a verdict from the voice detector."""
+"""Combine diarized speech by speaker and request a verdict from the detector."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
+import re
 import subprocess
 import wave
 
@@ -10,16 +12,15 @@ import requests
 
 from scam_call_analysis.schemas import Transcript
 
-MIN_CLIP_MS = 4_000
-MAX_CLIP_MS = 30_000
 CLIP_SAMPLE_RATE = 48_000
 CLIP_SAMPLE_BYTES = 2
 FFMPEG_TIMEOUT_SECONDS = 15
 PREDICT_TIMEOUT_SECONDS = (5, 90)
+LIKELY_AI_GENERATED = "Likely AI-Generated"
 VERDICT_LABELS = {
-    "likely real": "Likely real",
+    "likely real": "Likely Real",
     "uncertain": "Uncertain",
-    "likely AI-generated": "Likely AI-generated",
+    "likely AI-generated": LIKELY_AI_GENERATED,
 }
 
 
@@ -39,33 +40,20 @@ class VoiceClip:
     skip_reason: str | None = None
 
 
-def plan_voice_clips(transcript: Transcript) -> list[VoiceClip]:
-    """Use whole turns where possible, and split long turns without short tails."""
+def plan_speaker_clips(transcript: Transcript) -> dict[str, list[VoiceClip]]:
+    """Group every non-overlapping turn by speaker, in first-appearance order."""
 
-    clips = []
+    clips_by_speaker: dict[str, list[VoiceClip]] = {}
     for turn in transcript.turns:
-        duration_ms = turn.end_ms - turn.start_ms
+        clips = clips_by_speaker.setdefault(turn.speaker, [])
         if turn.overlap:
-            clips.append(
-                VoiceClip(
-                    turn.speaker, turn.start_ms, turn.end_ms, "overlapping speech"
-                )
-            )
-        elif duration_ms < MIN_CLIP_MS:
-            clips.append(
-                VoiceClip(turn.speaker, turn.start_ms, turn.end_ms, "under 4 seconds")
-            )
-        else:
-            part_count = (duration_ms + MAX_CLIP_MS - 1) // MAX_CLIP_MS
-            for part in range(part_count):
-                start_ms = turn.start_ms + duration_ms * part // part_count
-                end_ms = turn.start_ms + duration_ms * (part + 1) // part_count
-                clips.append(VoiceClip(turn.speaker, start_ms, end_ms))
-    return clips
+            continue
+        clips.append(VoiceClip(turn.speaker, turn.start_ms, turn.end_ms))
+    return clips_by_speaker
 
 
-def extract_voice_clip(audio_path: Path, clip: VoiceClip) -> bytes:
-    """Return an in-memory WAV with a header containing the actual frame count."""
+def _extract_pcm(audio_path: Path, clip: VoiceClip) -> bytes:
+    """Return the clip's raw mono 48 kHz PCM samples, with no WAV header."""
 
     duration_ms = clip.end_ms - clip.start_ms
     try:
@@ -107,33 +95,79 @@ def extract_voice_clip(audio_path: Path, clip: VoiceClip) -> bytes:
     expected_bytes = duration_ms * CLIP_SAMPLE_RATE * CLIP_SAMPLE_BYTES // 1_000
     if len(result.stdout) != expected_bytes:
         raise VoiceDetectionError("could not extract the full clip")
+    return result.stdout
+
+
+def _wav_bytes(pcm: bytes) -> bytes:
+    """Wrap raw mono 48 kHz PCM in a WAV header with the actual frame count."""
 
     buffer = BytesIO()
     with wave.open(buffer, "wb") as wav:
         wav.setnchannels(1)
         wav.setsampwidth(CLIP_SAMPLE_BYTES)
         wav.setframerate(CLIP_SAMPLE_RATE)
-        wav.writeframes(result.stdout)
+        wav.writeframes(pcm)
     return buffer.getvalue()
 
 
-def predict_voice(
-    session: requests.Session, predict_url: str, audio_path: Path, clip: VoiceClip
-) -> str:
-    """Send one clip to the detector and return its display verdict."""
+def extract_voice_clip(audio_path: Path, clip: VoiceClip) -> bytes:
+    """Return one clip as an in-memory WAV."""
 
-    wav = extract_voice_clip(audio_path, clip)
+    return _wav_bytes(_extract_pcm(audio_path, clip))
+
+
+def extract_speaker_clip(audio_path: Path, clips: Sequence[VoiceClip]) -> bytes:
+    """Return one speaker's segments joined back-to-back as a single WAV."""
+
+    if not clips:
+        raise VoiceDetectionError("no eligible clips for speaker")
+    pcm = b"".join(_extract_pcm(audio_path, clip) for clip in clips)
+    return _wav_bytes(pcm)
+
+
+def _detector_error_message(response: requests.Response) -> str:
+    fallback = f"detector returned HTTP {response.status_code}"
+    if response.status_code not in (413, 422):
+        return fallback
+    try:
+        error = response.json()
+    except ValueError:
+        return fallback
+    if not isinstance(error, dict) or error.get("error") not in (
+        "file_too_large",
+        "clip_too_short",
+        "clip_too_long",
+        "no_speech",
+    ):
+        return fallback
+    message = error.get("message")
+    return message if isinstance(message, str) and message.strip() else fallback
+
+
+def predict_voice(
+    session: requests.Session,
+    predict_url: str,
+    audio_path: Path,
+    clips: Sequence[VoiceClip],
+) -> str:
+    """Send one speaker's combined clip to the detector; return its verdict."""
+
+    if not clips:
+        raise VoiceDetectionError("no eligible clips for speaker")
+    safe_speaker = re.sub(r"[^A-Za-z0-9_-]+", "_", clips[0].speaker).strip("_")
+    filename = f"speaker_{safe_speaker or 'speaker'}.wav"
+    wav = extract_speaker_clip(audio_path, clips)
     try:
         response = session.post(
             predict_url,
-            files={"file": ("clip.wav", wav, "audio/wav")},
+            files={"file": (filename, wav, "audio/wav")},
             timeout=PREDICT_TIMEOUT_SECONDS,
             allow_redirects=False,
         )
         if response.status_code == 429:
             raise VoiceDetectionDailyLimit
         if response.status_code != 200:
-            raise VoiceDetectionError(f"detector returned HTTP {response.status_code}")
+            raise VoiceDetectionError(_detector_error_message(response))
         payload = response.json()
     except requests.RequestException as error:
         raise VoiceDetectionError("detector request failed") from error
