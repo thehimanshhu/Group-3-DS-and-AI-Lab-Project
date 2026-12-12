@@ -20,6 +20,7 @@ data/cache/
 data/recordings/
 *.wav
 *.mp3
+*.mp4
 
 # Build artifacts
 /build/
