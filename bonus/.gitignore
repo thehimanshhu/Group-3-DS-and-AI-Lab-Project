@@ -17,7 +17,6 @@ keys.txt
 # Hosted API responses and consented/synthetic recordings
 .cache/
 data/cache/
-data/recordings/
 *.wav
 *.mp3
 *.mp4
