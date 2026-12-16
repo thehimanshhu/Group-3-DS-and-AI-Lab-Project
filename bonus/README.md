@@ -1,6 +1,6 @@
 # Bonus: Scam Call Review
 
-A Streamlit app for reviewing two-person phone calls in English, Hindi, Tamil, or Telugu. Speakers can switch between English and any one of these Indic languages. The app shows a speaker-labelled transcript, a scam-risk rating with timestamped evidence, and on-demand AI voice detection.
+A Streamlit app for reviewing two-person phone calls in one language: English, Hindi, Tamil, or Telugu. The app detects the language automatically. Mixed-language calls are outside the supported scope. The app shows a speaker-labelled transcript, a scam-risk rating with timestamped evidence, and on-demand AI voice detection.
 
 Live app: <https://scam-call-review.onrender.com/> (password-gated; on the free Render plan the first load after idle can take about a minute to wake). The live app gains multilingual support when this version is deployed.
 

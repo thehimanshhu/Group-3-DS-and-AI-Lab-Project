@@ -4,12 +4,9 @@
 
 ## Release scope
 
-| Call type | Supported recordings |
-| --- | --- |
-| One language | English, Hindi, Tamil, or Telugu |
-| Two languages | English–Hindi, English–Tamil, or English–Telugu |
+Support one language per call: English, Hindi, Tamil, or Telugu. Mixed-language calls are outside the supported scope. The app does not reject a recording based on its language.
 
-Keep the current two-person WAV/MP3 upload flow and five-minute limit. Users upload a recording without selecting a language. A speaker can switch languages mid-sentence and keep the same speaker label. Show transcripts and evidence in the languages spoken, with the English interface and risk explanation. Switches between two Indic languages without English are outside v1.
+Keep the current two-person WAV/MP3 upload flow and five-minute limit. Users upload a recording without selecting a language. Show transcripts and evidence in the language spoken, with the English interface and risk explanation.
 
 Use **Saaras V4 Batch** (`saaras:v4`) for transcription and **Sarvam-105B** (`sarvam-105b`) for scam analysis. Keep the eight scam indicators and drop keyword checks and their risk floor for every call. Keep exact evidence validation and the existing inconclusive outcome when the model flags a call but none of its evidence can be verified. The optional per-speaker AI voice check stays separate from the scam rating.
 
@@ -21,9 +18,9 @@ Use **Saaras V4 Batch** (`saaras:v4`) for transcription and **Sarvam-105B** (`sa
 
 ## Verification before release
 
-- **Offline:** Run `uv run --locked pytest -q` from `bonus/` with mocked providers. Cover old English JSON, mixed-language text and quotes, speaker labels, timestamp conversion, provider failures, and cache hits. Check that an English keyword match no longer raises the model's rating and that invalid quotes or timestamps still fail evidence validation.
-- **Scam analysis first:** With approval for hosted calls, run Sarvam-105B on a labelled scam transcript and a genuine transcript for each of the seven call types. Include genuine warnings such as “we will never ask for your OTP.” Record missed scams, genuine calls flagged, caller/recipient attribution, and evidence that matches the labelled speaker turn. Treat this small set as a smoke test.
-- **Audio end to end:** Use one synthetic two-person scam recording per call type. Include 8 kHz phone audio, a sample with overlapping speech, and a mid-sentence switch in each mixed-language case. Check that the two speaker labels stay consistent, the transcript preserves the switch, an evidence click seeks to the correct turn, and the optional voice check combines only that speaker's non-overlapping turns.
+- **Offline:** Run `uv run --locked pytest -q` from `bonus/` with mocked providers. Cover scam and genuine transcripts in each supported language, old English JSON, speaker labels, timestamp conversion, provider failures, and cache hits. Check that an English keyword match no longer raises the model's rating and that invalid quotes or timestamps still fail evidence validation.
+- **Scam analysis first:** With approval for hosted calls, run Sarvam-105B on a labelled scam transcript and a genuine transcript for each supported language. Include genuine warnings such as “we will never ask for your OTP.” Record missed scams, genuine calls flagged, caller/recipient attribution, and evidence that matches the labelled speaker turn. Treat this small set as a smoke test.
+- **Audio end to end:** Use synthetic two-person recordings in each supported language. Include 8 kHz phone audio and a sample with overlapping speech. Check that the two speaker labels stay consistent, the transcript preserves the language spoken, an evidence click seeks to the correct turn, and the optional voice check combines only that speaker's non-overlapping turns.
 
 ## Before coding and live validation
 

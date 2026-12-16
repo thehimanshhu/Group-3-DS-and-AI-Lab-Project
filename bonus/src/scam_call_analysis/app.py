@@ -344,8 +344,7 @@ def render_header() -> None:
         <header class="app-header">
           <h1 class="app-title">Scam Call Review</h1>
           <p class="app-intro">
-            Review a two-person call in English, Hindi, Tamil, or Telugu.
-            Speakers can switch between English and any one of these Indian languages.
+            Review a two-person call in one language: English, Hindi, Tamil, or Telugu.
           </p>
         </header>
         """,
