@@ -20,6 +20,7 @@ from scam_call_analysis.schemas import SpeakerTurn, Transcript
 AUDIO_MIME_TYPES = {".wav": "audio/wav", ".mp3": "audio/mpeg"}
 FFPROBE_TIMEOUT_SECONDS = 10
 MP3_DECODE_TIMEOUT_SECONDS = 30
+MAX_TURN_OVERRUN_MS = 500
 REQUEST_TIMEOUT_SECONDS = 30
 POLL_INTERVAL_SECONDS = 2
 POLL_TIMEOUT_SECONDS = 180
@@ -122,7 +123,7 @@ def _mark_overlaps(segments: list[tuple[float, float, SpeakerTurn]]) -> None:
                 following.overlap = True
 
 
-def _build_turns(response: dict[str, Any]) -> list[SpeakerTurn]:
+def _build_turns(response: dict[str, Any], duration_ms: int) -> list[SpeakerTurn]:
     try:
         entries = response["diarized_transcript"]["entries"]
     except (KeyError, TypeError) as error:
@@ -130,16 +131,26 @@ def _build_turns(response: dict[str, Any]) -> list[SpeakerTurn]:
     if not isinstance(entries, list) or not entries:
         raise RuntimeError("Sarvam returned no diarized speaker segments")
 
+    # A rounded duration can extend past the last audio sample.
+    safe_end_ms = duration_ms - 1
     segments = []
     try:
         for entry in entries:
             start = entry["start_time_seconds"]
             end = entry["end_time_seconds"]
+            start_ms = _milliseconds(start)
+            end_ms = _milliseconds(end)
+            if (
+                0 < end_ms - duration_ms <= MAX_TURN_OVERRUN_MS
+                and start_ms < safe_end_ms
+            ):
+                end_ms = safe_end_ms
+                end = end_ms / 1000
             turn = SpeakerTurn(
                 speaker=entry["speaker_id"].strip(),
                 text=entry["transcript"],
-                start_ms=_milliseconds(start),
-                end_ms=_milliseconds(end),
+                start_ms=start_ms,
+                end_ms=end_ms,
             )
             segments.append((start, end, turn))
     except (AttributeError, KeyError, OverflowError, TypeError, ValueError) as error:
@@ -343,7 +354,7 @@ def _to_transcript(
             provider="sarvam",
             model=settings.stt_model,
             duration_ms=duration_ms,
-            turns=_build_turns(response),
+            turns=_build_turns(response, duration_ms),
         )
     except ValueError as error:
         raise RuntimeError(

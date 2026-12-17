@@ -305,6 +305,50 @@ def test_overlap_survives_rounding_to_the_same_millisecond(
     assert (first.overlap, second.overlap, third.overlap) == (True, True, False)
 
 
+def test_transcribe_clamps_a_500_ms_overrun_and_keeps_the_turn(
+    audio_path: Path, mock_batch: Callable[[list[Any]], FakeSession]
+) -> None:
+    response = completed_response()
+    last_entry = response["diarized_transcript"]["entries"][-1]
+    last_entry["end_time_seconds"] = 4.5
+    session = mock_batch([*successful_responses()[:-1], FakeResponse(response)])
+
+    transcript = transcribe(
+        audio_path, settings=settings(), use_cache=False, session=session
+    )
+
+    assert transcript.duration_ms == 4000
+    assert len(transcript.turns) == 3
+    last_turn = transcript.turns[-1]
+    assert last_turn.speaker == last_entry["speaker_id"]
+    assert last_turn.text == last_entry["transcript"]
+    assert (last_turn.start_ms, last_turn.end_ms) == (1400, 3999)
+
+
+@pytest.mark.parametrize(
+    ("start", "end"),
+    [
+        (1.4, 4.501),  # More than 500 ms past the end.
+        (4.0, 4.126),  # The turn starts at the end of the recording.
+        (3.999, 4.126),  # Clamping would leave no positive duration.
+    ],
+)
+def test_transcribe_rejects_overruns_that_cannot_be_clamped(
+    audio_path: Path,
+    mock_batch: Callable[[list[Any]], FakeSession],
+    start: float,
+    end: float,
+) -> None:
+    response = completed_response()
+    response["diarized_transcript"]["entries"][-1].update(
+        start_time_seconds=start, end_time_seconds=end
+    )
+    session = mock_batch([*successful_responses()[:-1], FakeResponse(response)])
+
+    with pytest.raises(RuntimeError, match="invalid transcript timing"):
+        transcribe(audio_path, settings=settings(), use_cache=False, session=session)
+
+
 def test_cached_transcript_makes_no_api_calls(
     audio_path: Path, tmp_path: Path, mock_batch: Callable[[list[Any]], FakeSession]
 ) -> None:
