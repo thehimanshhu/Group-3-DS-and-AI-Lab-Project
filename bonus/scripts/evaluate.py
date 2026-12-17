@@ -20,6 +20,7 @@ from typing import Any
 import unicodedata
 
 import requests
+from pydantic import ValidationError
 
 from evaluation_report import write_report
 from scam_call_analysis.analysis import SYSTEM_PROMPT, analyze
@@ -70,13 +71,25 @@ def digest(path: Path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def read_cases() -> list[Case]:
+def case_key(value: str) -> tuple[str, str]:
+    language, _, case_id = value.partition(":")
+    key = language.lower(), case_id.upper()
+    if key[0] not in LANGUAGES or key[1] not in CASE_IDS:
+        raise argparse.ArgumentTypeError(
+            "expected a language and case ID, e.g. en:EV-G04"
+        )
+    return key
+
+
+def read_cases(selected_keys: set[tuple[str, str]] | None = None) -> list[Case]:
     """Validate the case matrix and record the confirmed voice setup of each clip."""
     cases = []
     scripts: dict[Path, dict[str, str]] = {}
     with MANIFEST.open(newline="", encoding="utf-8") as source:
         for row in csv.DictReader(source):
             language, case_id = row["language"], row["case_id"]
+            if selected_keys is not None and (language, case_id) not in selected_keys:
+                continue
             audio = ROOT / row["audio_path"]
             script = ROOT / row["script_path"]
             source_risk = (
@@ -124,10 +137,15 @@ def read_cases() -> list[Case]:
                     voice_setup,
                 )
             )
-    if len(cases) != 40 or {case.key for case in cases} != {
-        (language, case_id) for language in LANGUAGES for case_id in CASE_IDS
-    }:
-        raise ValueError("Expected one recording for every language and case ID")
+    expected = (
+        selected_keys
+        if selected_keys is not None
+        else {(language, case_id) for language in LANGUAGES for case_id in CASE_IDS}
+    )
+    if len(cases) != len(expected) or {case.key for case in cases} != expected:
+        raise ValueError(
+            "Expected one recording for every requested language and case ID"
+        )
     if len({case.call_id for case in cases}) != len(cases):
         raise ValueError("The evaluation contains duplicate audio or neutral IDs")
     return cases
@@ -323,13 +341,15 @@ def run_risk(
             except SpendLimit as error:
                 return str(error)
             except PIPELINE_ERRORS as error:
-                message = (
-                    str(error)
-                    .replace(settings.sarvam_api_key, "[redacted]")
-                    .splitlines()
-                )
-                record["risk_error"] = (
-                    f"{stage}: {message[0] if message else type(error).__name__}"
+                lines = str(error).splitlines()
+                message = lines[0] if lines else type(error).__name__
+                if isinstance(error.__cause__, ValidationError):
+                    details = "; ".join(
+                        item["msg"] for item in error.__cause__.errors()
+                    )
+                    message = f"{message}: {details}"
+                record["risk_error"] = f"{stage}: {message}".replace(
+                    settings.sarvam_api_key, "[redacted]"
                 )
                 print(f"  {record['risk_error']}", flush=True)
                 if re.search(r"HTTP (?:401|402|403)\b", record["risk_error"]):
@@ -405,8 +425,16 @@ def main() -> None:
     parser.add_argument(
         "--stage", choices=("all", "risk", "voice", "report"), default="all"
     )
-    parser.add_argument(
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument(
         "--pilot", action="store_true", help="Process only English EV-S01 and EV-G01"
+    )
+    selection.add_argument(
+        "--case",
+        action="append",
+        type=case_key,
+        metavar="LANG:CASE",
+        help="Evaluate and report on this case only; repeat to select more",
     )
     parser.add_argument(
         "--dry-run",
@@ -429,7 +457,7 @@ def main() -> None:
         parser.error("the live risk pass requires a positive --budget-inr")
 
     try:
-        cases = read_cases()
+        cases = read_cases(set(args.case) if args.case else None)
         speaker_counts = Counter(
             source for case in cases for source in case.voice_setup.split("-")
         )
@@ -438,6 +466,10 @@ def main() -> None:
             f"{speaker_counts['AI']} AI and {speaker_counts['Human']} human speaker instances.",
             flush=True,
         )
+        if args.case:
+            print(
+                "Selected: " + ", ".join(case.audio.name for case in cases), flush=True
+            )
         if args.dry_run:
             return
         settings = Settings.from_env(require_sarvam_key=risk_requested)

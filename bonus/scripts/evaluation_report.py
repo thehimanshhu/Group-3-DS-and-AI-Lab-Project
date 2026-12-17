@@ -169,27 +169,38 @@ def plots(
         "Miss": "#e38685",
         "Failed": "#beadd9",
         "Pending": "#e5e7eb",
+        "Not selected": "#f1f2f4",
     }
     each_case: dict[str, dict[str, str]] = {}
     for row in rows:
         each_case.setdefault(row["case_id"], {})[row["language"]] = row["risk_outcome"]
+    languages = list(dict.fromkeys(row["language"] for row in rows))
     write_heatmap(
         directory / "risk-by-case.svg",
         "Risk outcome by case and language",
-        list(LANGUAGES.values()),
+        [LANGUAGES[lang] for lang in languages],
         [
-            (case_id, [(outcomes[lang], labels[outcomes[lang]]) for lang in LANGUAGES])
+            (
+                case_id,
+                [
+                    (outcome, labels[outcome])
+                    for outcome in (
+                        outcomes.get(lang, "Not selected") for lang in languages
+                    )
+                ],
+            )
             for case_id, outcomes in each_case.items()
         ],
     )
     bars = []
+    largest_group = max(sum(counts.values()) for counts in groups.values())
     for index, ((language, intent), counts) in enumerate(groups.items()):
         top = 51 + index * 36
         bars.append(svg_text(139, top + 17, f"{LANGUAGES[language]} · {intent}", "end"))
         left = 150
         for risk in RISKS:
             count = counts[risk]
-            width = count * 92
+            width = round(count * 460 / largest_group)
             if width:
                 bars.extend(
                     [
@@ -198,19 +209,20 @@ def plots(
                     ]
                 )
                 left += width
+    legend_top = 62 + len(groups) * 36
     for index, risk in enumerate(RISKS):
         left = 150 + index * 92
         bars.extend(
             [
-                f'<rect x="{left}" y="350" width="14" height="14" fill="{RISK_COLORS[risk]}"/>',
-                svg_text(left + 19, 362, risk),
+                f'<rect x="{left}" y="{legend_top}" width="14" height="14" fill="{RISK_COLORS[risk]}"/>',
+                svg_text(left + 19, legend_top + 12, risk),
             ]
         )
     write_svg(
         directory / "risk-counts.svg",
-        "Risk ratings by expected intent · count out of five",
+        "Risk ratings by expected intent · count",
         635,
-        380,
+        legend_top + 30,
         bars,
     )
     write_heatmap(
@@ -267,6 +279,7 @@ def write_report(
         for lang in LANGUAGES
         for intent in ("scam", "genuine")
     }
+    groups = {group: counts for group, counts in groups.items() if counts}
     overall = {
         intent: risk_counts([row for row in rows if row["expected_intent"] == intent])
         for intent in ("scam", "genuine")
@@ -274,6 +287,8 @@ def write_report(
     statuses = Counter(row["risk_outcome"] for row in rows)
     rated = len(rows) - statuses["Failed"] - statuses["Pending"]
     high = overall["scam"]["High"] + overall["genuine"]["High"]
+    scam_total = sum(overall["scam"].values())
+    genuine_total = sum(overall["genuine"].values())
     verified_scams = sum(
         row["verified_evidence"] > 0 for row in rows if row["expected_intent"] == "scam"
     )
@@ -295,8 +310,8 @@ def write_report(
         f"Failed: **{statuses['Failed']}**; pending: **{statuses['Pending']}**.",
         f"- Correct out of planned: **{format_count(statuses['Correct'], len(rows))}**. "
         f"Correct among returned ratings: **{format_count(statuses['Correct'], rated)}**.",
-        f"- High on scam: **{format_count(overall['scam']['High'], 20)}**; "
-        f"High on genuine: **{format_count(overall['genuine']['High'], 20)}**; "
+        f"- High on scam: **{format_count(overall['scam']['High'], scam_total)}**; "
+        f"High on genuine: **{format_count(overall['genuine']['High'], genuine_total)}**; "
         f"Low on scam: **{statuses['Miss']}**; Medium (inconclusive): **{statuses['Inconclusive']}**.",
         f"- Scam calls among High alerts: **{format_count(overall['scam']['High'], high)}**.",
         f"- Local Sarvam spend reservation: **₹{spend.get('reserved_paise', 0) / 100:.2f}** "
@@ -327,6 +342,11 @@ def write_report(
             + " | ".join(str(counts[key]) for key in RISKS)
             + " |"
         )
+    for row in rows:
+        if row["risk_error"]:
+            lines.extend(
+                ["", f"- `{Path(row['audio_path']).name}` — {row['risk_error']}"]
+            )
     lines.extend(
         [
             "",
@@ -338,7 +358,7 @@ def write_report(
             "",
             f"- **{sum(row['verified_evidence'] for row in rows)} accepted** and "
             f"**{sum(row['rejected_evidence'] for row in rows)} rejected** evidence items.",
-            f"- **{verified_scams}/20** scripted scam calls had at least one verified quote. "
+            f"- Scripted scam calls with at least one verified quote: **{format_count(verified_scams, scam_total)}**. "
             f"**{downgraded}** High judgments became Medium because none passed verification.",
             "- Verification checks exact wording, speaker ID, and turn timestamps against the transcript. "
             "It does not establish that the quote supports the scam indicator or that the transcript is accurate.",
@@ -369,7 +389,7 @@ def write_report(
             "| --- | --- | ---: | ---: | ---: | ---: | ---: |",
         ]
     )
-    for lang in LANGUAGES:
+    for lang in dict.fromkeys(row["language"] for row in rows):
         for source in ("AI", "Human"):
             values = [
                 voice_by_language[lang, source, outcome] for outcome in VOICE_OUTCOMES
@@ -385,8 +405,8 @@ def write_report(
             "![Voice verdicts by recorded source](voice-confusion.svg)",
             "",
             "Tamil and Telugu were recorded AI–AI. Their results cannot estimate human-voice false positives. "
-            "Differences by language may also reflect the recording setup. The 40 recordings reuse ten "
-            "scenarios and do not estimate accuracy on real-world calls.",
+            "Differences by language may also reflect the recording setup. This scripted evaluation "
+            "does not estimate accuracy on real-world calls.",
             "",
             "## Per-call results",
             "",
