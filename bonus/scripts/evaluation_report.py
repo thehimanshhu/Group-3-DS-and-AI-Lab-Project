@@ -56,11 +56,11 @@ def score_case(
         outcome = "Failed" if record.get("risk_error") else "Pending"
     entry = {
         **case.row,
-        "actual_voice_setup": case.voice_setup,
         "predicted_intent": INTENTS.get(risk, ""),
         "predicted_risk": risk,
         "predicted_caller_voice": voices.get(caller, {}).get("verdict", ""),
         "predicted_recipient_voice": voices.get(recipient, {}).get("verdict", ""),
+        "actual_voice_setup": case.voice_setup,
         "risk_outcome": outcome,
         "raw_risk": analysis.get("llm_risk_level", ""),
         "verified_evidence": evidence_count,
