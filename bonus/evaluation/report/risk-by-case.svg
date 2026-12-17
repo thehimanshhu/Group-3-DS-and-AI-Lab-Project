@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="663" height="373" viewBox="0 0 663 373" role="img" aria-label="Risk outcome by case and language"><rect width="663" height="373" fill="white"/><g fill="#18212a" font-family="sans-serif"><text x="20" y="28" text-anchor="start" font-size="18">Risk outcome by case and language</text><text x="181" y="59" text-anchor="middle" font-size="13">English</text>
+<text x="313" y="59" text-anchor="middle" font-size="13">Hindi</text>
+<text x="445" y="59" text-anchor="middle" font-size="13">Tamil</text>
+<text x="577" y="59" text-anchor="middle" font-size="13">Telugu</text>
+<text x="105" y="87" text-anchor="end" font-size="13">EV-S01</text>
+<rect x="115" y="68" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="181" y="86" text-anchor="middle" font-size="13">Correct</text>
+<rect x="247" y="68" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="313" y="86" text-anchor="middle" font-size="13">Correct</text>
+<rect x="379" y="68" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="445" y="86" text-anchor="middle" font-size="13">Correct</text>
+<rect x="511" y="68" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="577" y="86" text-anchor="middle" font-size="13">Correct</text>
+<text x="105" y="116" text-anchor="end" font-size="13">EV-S02</text>
+<rect x="115" y="97" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="181" y="115" text-anchor="middle" font-size="13">Correct</text>
+<rect x="247" y="97" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="313" y="115" text-anchor="middle" font-size="13">Correct</text>
+<rect x="379" y="97" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="445" y="115" text-anchor="middle" font-size="13">Correct</text>
+<rect x="511" y="97" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="577" y="115" text-anchor="middle" font-size="13">Correct</text>
+<text x="105" y="145" text-anchor="end" font-size="13">EV-S03</text>
+<rect x="115" y="126" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="181" y="144" text-anchor="middle" font-size="13">Correct</text>
+<rect x="247" y="126" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="313" y="144" text-anchor="middle" font-size="13">Correct</text>
+<rect x="379" y="126" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="445" y="144" text-anchor="middle" font-size="13">Correct</text>
+<rect x="511" y="126" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="577" y="144" text-anchor="middle" font-size="13">Correct</text>
+<text x="105" y="174" text-anchor="end" font-size="13">EV-S04</text>
+<rect x="115" y="155" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="181" y="173" text-anchor="middle" font-size="13">Correct</text>
+<rect x="247" y="155" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="313" y="173" text-anchor="middle" font-size="13">Correct</text>
+<rect x="379" y="155" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="445" y="173" text-anchor="middle" font-size="13">Correct</text>
+<rect x="511" y="155" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="577" y="173" text-anchor="middle" font-size="13">Correct</text>
+<text x="105" y="203" text-anchor="end" font-size="13">EV-S05</text>
+<rect x="115" y="184" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="181" y="202" text-anchor="middle" font-size="13">Correct</text>
+<rect x="247" y="184" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="313" y="202" text-anchor="middle" font-size="13">Correct</text>
+<rect x="379" y="184" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="445" y="202" text-anchor="middle" font-size="13">Correct</text>
+<rect x="511" y="184" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="577" y="202" text-anchor="middle" font-size="13">Correct</text>
+<text x="105" y="232" text-anchor="end" font-size="13">EV-G01</text>
+<rect x="115" y="213" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="181" y="231" text-anchor="middle" font-size="13">Correct</text>
+<rect x="247" y="213" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="313" y="231" text-anchor="middle" font-size="13">Correct</text>
+<rect x="379" y="213" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="445" y="231" text-anchor="middle" font-size="13">Correct</text>
+<rect x="511" y="213" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="577" y="231" text-anchor="middle" font-size="13">Correct</text>
+<text x="105" y="261" text-anchor="end" font-size="13">EV-G02</text>
+<rect x="115" y="242" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="181" y="260" text-anchor="middle" font-size="13">Correct</text>
+<rect x="247" y="242" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="313" y="260" text-anchor="middle" font-size="13">Correct</text>
+<rect x="379" y="242" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="445" y="260" text-anchor="middle" font-size="13">Correct</text>
+<rect x="511" y="242" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="577" y="260" text-anchor="middle" font-size="13">Correct</text>
+<text x="105" y="290" text-anchor="end" font-size="13">EV-G03</text>
+<rect x="115" y="271" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="181" y="289" text-anchor="middle" font-size="13">Correct</text>
+<rect x="247" y="271" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="313" y="289" text-anchor="middle" font-size="13">Correct</text>
+<rect x="379" y="271" width="130" height="27" rx="3" fill="#beadd9"/>
+<text x="445" y="289" text-anchor="middle" font-size="13">Failed</text>
+<rect x="511" y="271" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="577" y="289" text-anchor="middle" font-size="13">Correct</text>
+<text x="105" y="319" text-anchor="end" font-size="13">EV-G04</text>
+<rect x="115" y="300" width="130" height="27" rx="3" fill="#beadd9"/>
+<text x="181" y="318" text-anchor="middle" font-size="13">Failed</text>
+<rect x="247" y="300" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="313" y="318" text-anchor="middle" font-size="13">Correct</text>
+<rect x="379" y="300" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="445" y="318" text-anchor="middle" font-size="13">Correct</text>
+<rect x="511" y="300" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="577" y="318" text-anchor="middle" font-size="13">Correct</text>
+<text x="105" y="348" text-anchor="end" font-size="13">EV-G05</text>
+<rect x="115" y="329" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="181" y="347" text-anchor="middle" font-size="13">Correct</text>
+<rect x="247" y="329" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="313" y="347" text-anchor="middle" font-size="13">Correct</text>
+<rect x="379" y="329" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="445" y="347" text-anchor="middle" font-size="13">Correct</text>
+<rect x="511" y="329" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="577" y="347" text-anchor="middle" font-size="13">Correct</text></g></svg>

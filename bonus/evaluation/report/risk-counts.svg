@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="635" height="380" viewBox="0 0 635 380" role="img" aria-label="Risk ratings by expected intent · count out of five"><rect width="635" height="380" fill="white"/><g fill="#18212a" font-family="sans-serif"><text x="20" y="28" text-anchor="start" font-size="18">Risk ratings by expected intent · count out of five</text><text x="139" y="68" text-anchor="end" font-size="13">English · scam</text>
+<rect x="150" y="51" width="460" height="25" fill="#e38685"/>
+<text x="380" y="68" text-anchor="middle" font-size="13">5</text>
+<text x="139" y="104" text-anchor="end" font-size="13">English · genuine</text>
+<rect x="150" y="87" width="368" height="25" fill="#86b393"/>
+<text x="334" y="104" text-anchor="middle" font-size="13">4</text>
+<rect x="518" y="87" width="92" height="25" fill="#beadd9"/>
+<text x="564" y="104" text-anchor="middle" font-size="13">1</text>
+<text x="139" y="140" text-anchor="end" font-size="13">Hindi · scam</text>
+<rect x="150" y="123" width="460" height="25" fill="#e38685"/>
+<text x="380" y="140" text-anchor="middle" font-size="13">5</text>
+<text x="139" y="176" text-anchor="end" font-size="13">Hindi · genuine</text>
+<rect x="150" y="159" width="460" height="25" fill="#86b393"/>
+<text x="380" y="176" text-anchor="middle" font-size="13">5</text>
+<text x="139" y="212" text-anchor="end" font-size="13">Tamil · scam</text>
+<rect x="150" y="195" width="460" height="25" fill="#e38685"/>
+<text x="380" y="212" text-anchor="middle" font-size="13">5</text>
+<text x="139" y="248" text-anchor="end" font-size="13">Tamil · genuine</text>
+<rect x="150" y="231" width="368" height="25" fill="#86b393"/>
+<text x="334" y="248" text-anchor="middle" font-size="13">4</text>
+<rect x="518" y="231" width="92" height="25" fill="#beadd9"/>
+<text x="564" y="248" text-anchor="middle" font-size="13">1</text>
+<text x="139" y="284" text-anchor="end" font-size="13">Telugu · scam</text>
+<rect x="150" y="267" width="460" height="25" fill="#e38685"/>
+<text x="380" y="284" text-anchor="middle" font-size="13">5</text>
+<text x="139" y="320" text-anchor="end" font-size="13">Telugu · genuine</text>
+<rect x="150" y="303" width="460" height="25" fill="#86b393"/>
+<text x="380" y="320" text-anchor="middle" font-size="13">5</text>
+<rect x="150" y="350" width="14" height="14" fill="#86b393"/>
+<text x="169" y="362" text-anchor="start" font-size="13">Low</text>
+<rect x="242" y="350" width="14" height="14" fill="#efc477"/>
+<text x="261" y="362" text-anchor="start" font-size="13">Medium</text>
+<rect x="334" y="350" width="14" height="14" fill="#e38685"/>
+<text x="353" y="362" text-anchor="start" font-size="13">High</text>
+<rect x="426" y="350" width="14" height="14" fill="#beadd9"/>
+<text x="445" y="362" text-anchor="start" font-size="13">Failed</text>
+<rect x="518" y="350" width="14" height="14" fill="#e5e7eb"/>
+<text x="537" y="362" text-anchor="start" font-size="13">Pending</text></g></svg>
