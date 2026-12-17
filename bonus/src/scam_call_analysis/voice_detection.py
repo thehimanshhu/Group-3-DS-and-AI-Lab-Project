@@ -1,7 +1,7 @@
 """Combine diarized speech by speaker and request a verdict from the detector."""
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from io import BytesIO
 from pathlib import Path
 import re
@@ -14,6 +14,8 @@ from scam_call_analysis.schemas import Transcript
 
 CLIP_SAMPLE_RATE = 48_000
 CLIP_SAMPLE_BYTES = 2
+DETECTOR_CLIP_LIMIT_MS = 60_000
+DETECTOR_TRIM_TARGET_MS = 55_000
 FFMPEG_TIMEOUT_SECONDS = 15
 PREDICT_TIMEOUT_SECONDS = (5, 90)
 LIKELY_AI_GENERATED = "Likely AI-Generated"
@@ -125,6 +127,22 @@ def extract_speaker_clip(audio_path: Path, clips: Sequence[VoiceClip]) -> bytes:
     return _wav_bytes(pcm)
 
 
+def _limit_detector_clips(clips: Sequence[VoiceClip]) -> Sequence[VoiceClip]:
+    if sum(clip.end_ms - clip.start_ms for clip in clips) < DETECTOR_CLIP_LIMIT_MS:
+        return clips
+
+    limited = []
+    remaining_ms = DETECTOR_TRIM_TARGET_MS
+    for clip in clips:
+        duration_ms = clip.end_ms - clip.start_ms
+        if duration_ms >= remaining_ms:
+            limited.append(replace(clip, end_ms=clip.start_ms + remaining_ms))
+            break
+        limited.append(clip)
+        remaining_ms -= duration_ms
+    return limited
+
+
 def _detector_error_message(response: requests.Response) -> str:
     fallback = f"detector returned HTTP {response.status_code}"
     if response.status_code not in (413, 422):
@@ -156,7 +174,7 @@ def predict_voice(
         raise VoiceDetectionError("no eligible clips for speaker")
     safe_speaker = re.sub(r"[^A-Za-z0-9_-]+", "_", clips[0].speaker).strip("_")
     filename = f"speaker_{safe_speaker or 'speaker'}.wav"
-    wav = extract_speaker_clip(audio_path, clips)
+    wav = extract_speaker_clip(audio_path, _limit_detector_clips(clips))
     try:
         response = session.post(
             predict_url,

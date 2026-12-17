@@ -208,6 +208,43 @@ def test_predict_voice_sends_one_combined_file_per_speaker(
         assert wav.getnframes() * 1_000 == 3_000 * wav.getframerate()
 
 
+@pytest.mark.parametrize(
+    ("duration_ms", "sent_ms", "includes_tail"),
+    [
+        (59_999, 59_999, True),
+        (60_000, 55_000, False),
+        (60_001, 55_000, False),
+    ],
+)
+def test_predict_voice_trims_combined_speech_at_60_seconds(
+    tmp_path: Path, duration_ms: int, sent_ms: int, includes_tail: bool
+) -> None:
+    source = tmp_path / "source.wav"
+    sample_rate = 8_000
+    with wave.open(str(source), "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(sample_rate)
+        # Only the end of the second turn contains a signal.
+        wav.writeframes(
+            b"\x00\x00" * (64 * sample_rate) + b"\xe0\x2e" * (6 * sample_rate)
+        )
+    clips = [
+        VoiceClip("A", 2_000, 32_000),
+        VoiceClip("A", 38_000, 38_000 + duration_ms - 30_000),
+    ]
+    session = _FakeSession()
+
+    predict_voice(session, "https://detector.test/api/predict", source, clips)
+
+    [(_, files, _, _)] = session.posts
+    _, audio, _ = files["file"]
+    with wave.open(BytesIO(audio), "rb") as wav:
+        assert wav.getnframes() * 1_000 == sent_ms * wav.getframerate()
+        wav.setpos(wav.getnframes() - 100)
+        assert any(wav.readframes(100)) is includes_tail
+
+
 def test_predict_voice_maps_timeout_and_daily_limit(tmp_path: Path) -> None:
     source = _write_wav(tmp_path / "source.wav")
     clips = [VoiceClip("A", 0, 1_000)]
