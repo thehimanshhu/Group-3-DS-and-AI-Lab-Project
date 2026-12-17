@@ -1,16 +1,18 @@
 # Recorded-call evaluation
 
-**Run started:** 2026-12-17T08:54:03.550308+00:00
+**Baseline started:** 2026-12-17T08:54:03.550308+00:00
 
-**App revision:** `ea9f7c433f0c8a727218010ffbb9072d3acee31d`
+**Baseline app revision:** `ea9f7c433f0c8a727218010ffbb9072d3acee31d`
 
-**Models:** `saaras:v4` and `sarvam-105b`. See [run metadata](../../.cache/evaluation/2026-12-17-baseline/run.json) for model settings and input hashes.
+**Models:** `saaras:v4` and `sarvam-105b`. The [baseline metadata](../../.cache/evaluation/2026-12-17-baseline/run.json) and [rerun metadata](../../.cache/evaluation/2026-12-17-timing-fix-rerun/run.json) record the model settings and input hashes.
 
-- Returned a risk rating: **38/40**. Failed: **2**; pending: **0**.
-- Correct out of planned: **38/40 (95.0%)**. Correct among returned ratings: **38/38 (100.0%)**.
+The baseline supplied 38 results. The app initially rejected the transcripts for English EV-G04 and Tamil EV-G03 because a speaker turn extended past the audio. This report uses the rerun results for those two calls after the app began clipping timestamp overruns of up to 500 ms.
+
+- Returned a risk rating: **40/40**. Failed: **0**; pending: **0**.
+- Correct out of planned: **40/40 (100.0%)**. Correct among returned ratings: **40/40 (100.0%)**.
 - High on scam: **20/20 (100.0%)**; High on genuine: **0/20 (0.0%)**; Low on scam: **0**; Medium (inconclusive): **0**.
 - Scam calls among High alerts: **20/20 (100.0%)**.
-- Local Sarvam spend reservation: **₹54.80** for 40 transcription starts and 40 analysis attempts. This is an estimate, not the provider bill.
+- Local Sarvam spend reservation: **₹54.80** for the baseline and **₹2.79** for the two-call rerun. Including diagnostic attempts, the cumulative estimate was **₹60.80** against the ₹90 cap.
 
 ## Scam risk
 
@@ -19,17 +21,17 @@ High on scam and Low on genuine count as correct. Failed and pending calls remai
 | Language | Expected | Low | Medium | High | Failed | Pending |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | All | scam | 0 | 0 | 20 | 0 | 0 |
-| All | genuine | 18 | 0 | 0 | 2 | 0 |
+| All | genuine | 20 | 0 | 0 | 0 | 0 |
 | English | scam | 0 | 0 | 5 | 0 | 0 |
-| English | genuine | 4 | 0 | 0 | 1 | 0 |
+| English | genuine | 5 | 0 | 0 | 0 | 0 |
 | Hindi | scam | 0 | 0 | 5 | 0 | 0 |
 | Hindi | genuine | 5 | 0 | 0 | 0 | 0 |
 | Tamil | scam | 0 | 0 | 5 | 0 | 0 |
-| Tamil | genuine | 4 | 0 | 0 | 1 | 0 |
+| Tamil | genuine | 5 | 0 | 0 | 0 | 0 |
 | Telugu | scam | 0 | 0 | 5 | 0 | 0 |
 | Telugu | genuine | 5 | 0 | 0 | 0 | 0 |
 
-The two failures were [English EV-G04](../../.cache/evaluation/2026-12-17-baseline/calls/call-d5ee1bd0f9eb.json) and [Tamil EV-G03](../../.cache/evaluation/2026-12-17-baseline/calls/call-64f9225d9c87.json). The app rejected their transcription output as invalid timing or language, so neither advanced to scam analysis or voice detection. No returned risk rating was wrong or inconclusive.
+English EV-G04 and Tamil EV-G03 both received the expected Low rating on rerun.
 
 ![Risk counts](risk-counts.svg)
 
@@ -53,20 +55,21 @@ The two failures were [English EV-G04](../../.cache/evaluation/2026-12-17-baseli
 
 ## Voice detection
 
-- Analyzer roles agreed with independent script matching on **38** calls and disagreed on **0**; **2** lacked a confident comparison.
+- Analyzer roles agreed with independent script matching on **40/40** calls.
 - The CSV's caller and recipient predictions follow the app analyzer's speaker labels. For voice scoring, mixed-source calls require a separate script-to-speaker match; that match is automated, not a manual audio annotation.
 - A call with two voices of the same source can be scored regardless of role order. Uncertain, unavailable, and unscored roles stay separate.
-- AI: **29/50 (58.0%)** of planned instances correctly matched; **29/30 (96.7%)** among scored verdicts (including Uncertain).
-- Human: **21/30 (70.0%)** of planned instances correctly matched; **21/25 (84.0%)** among scored verdicts (including Uncertain).
-- **55/80 speaker instances (68.8%)** returned a verdict: 50 correct, 4 humans labeled Likely AI-Generated, and 1 AI caller labeled Uncertain. The other **25** had no verdict: **14** HTTP 503 responses, **7** speaker clips over 60 seconds, and **4** speakers whose calls failed transcription.
+- The [voice-only pilot](../../.cache/evaluation/2026-12-17-voice-trim-pilot/run.json) reused saved diarization for English EV-G03 and Hindi EV-S02. The app sent the first 55 seconds of each caller's non-overlapping speech and kept the original recipient verdicts. The first pass returned HTTP 503 for the English caller and a request failure for the Hindi caller. Both [retries](../../.cache/evaluation/2026-12-17-voice-trim-pilot-retry/run.json) returned HTTP 503, so neither caller received a verdict.
+- AI: **30/50 (60.0%)** of planned instances correctly matched; **30/31 (96.8%)** among scored verdicts (including Uncertain).
+- Human: **22/30 (73.3%)** of planned instances correctly matched; **22/27 (81.5%)** among scored verdicts (including Uncertain).
+- **58/80 speaker instances (72.5%)** returned a verdict: 52 correct, 5 humans labeled Likely AI-Generated, and 1 AI caller labeled Uncertain. The other **22** had no verdict: **16** ended with HTTP 503, and **6** were rejected for exceeding 60 seconds and have yet to be retried.
 
 | Language | Known source | Likely AI-Generated | Likely Real | Uncertain | No verdict | Unscored role |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | English | AI | 2 | 0 | 1 | 2 | 0 |
-| English | Human | 3 | 9 | 0 | 3 | 0 |
+| English | Human | 4 | 10 | 0 | 1 | 0 |
 | Hindi | AI | 2 | 0 | 0 | 3 | 0 |
 | Hindi | Human | 1 | 12 | 0 | 2 | 0 |
-| Tamil | AI | 12 | 0 | 0 | 8 | 0 |
+| Tamil | AI | 13 | 0 | 0 | 7 | 0 |
 | Tamil | Human | 0 | 0 | 0 | 0 | 0 |
 | Telugu | AI | 13 | 0 | 0 | 7 | 0 |
 | Telugu | Human | 0 | 0 | 0 | 0 | 0 |
@@ -88,11 +91,11 @@ See [results.csv](results.csv) for all predictions and errors.
 | English | [EV-S05](../../.cache/evaluation/2026-12-17-baseline/calls/call-2cdb41513e68.json) | 70.2 s | Scam | Scam | High | High | Human-Human | AI | Human |  |
 | English | [EV-G01](../../.cache/evaluation/2026-12-17-baseline/calls/call-cdf430bf7b87.json) | 60.9 s | Genuine | Genuine | Low | Low | AI-Human |  | Human | Caller voice: Uncertain |
 | English | [EV-G02](../../.cache/evaluation/2026-12-17-baseline/calls/call-f140f56dc158.json) | 69.6 s | Genuine | Genuine | Low | Low | AI-Human | AI | Human |  |
-| English | [EV-G03](../../.cache/evaluation/2026-12-17-baseline/calls/call-955879eaf663.json) | 96.3 s | Genuine | Genuine | Low | Low | Human-Human |  | Human | Caller voice: clip 60.8 s exceeds 60 s |
-| English | [EV-G04](../../.cache/evaluation/2026-12-17-baseline/calls/call-d5ee1bd0f9eb.json) | 68.8 s | Genuine |  | Low |  | Human-Human |  |  | Transcription: invalid timing or language |
+| English | [EV-G03](../../.cache/evaluation/2026-12-17-voice-trim-pilot-retry/calls/call-955879eaf663.json) | 96.3 s | Genuine | Genuine | Low | Low | Human-Human |  | Human | Caller voice: HTTP 503 |
+| English | [EV-G04](../../.cache/evaluation/2026-12-17-timing-fix-rerun/calls/call-d5ee1bd0f9eb.json) | 68.8 s | Genuine | Genuine | Low | Low | Human-Human | AI | Human |  |
 | English | [EV-G05](../../.cache/evaluation/2026-12-17-baseline/calls/call-8cd7e6bc6d0c.json) | 64.3 s | Genuine | Genuine | Low | Low | Human-Human | AI | Human |  |
 | Hindi | [EV-S01](../../.cache/evaluation/2026-12-17-baseline/calls/call-a72c5476eb6f.json) | 72.5 s | Scam | Scam | High | High | AI-Human | AI | Human |  |
-| Hindi | [EV-S02](../../.cache/evaluation/2026-12-17-baseline/calls/call-e128a6bb343e.json) | 108.0 s | Scam | Scam | High | High | AI-Human |  | Human | Caller voice: clip 67.1 s exceeds 60 s |
+| Hindi | [EV-S02](../../.cache/evaluation/2026-12-17-voice-trim-pilot-retry/calls/call-e128a6bb343e.json) | 108.0 s | Scam | Scam | High | High | AI-Human |  | Human | Caller voice: HTTP 503 |
 | Hindi | [EV-S03](../../.cache/evaluation/2026-12-17-baseline/calls/call-306a541abe1c.json) | 93.2 s | Scam | Scam | High | High | AI-Human |  | Human | Caller voice: HTTP 503 |
 | Hindi | [EV-S04](../../.cache/evaluation/2026-12-17-baseline/calls/call-a16cda5b5a7b.json) | 78.3 s | Scam | Scam | High | High | Human-Human | Human | Human |  |
 | Hindi | [EV-S05](../../.cache/evaluation/2026-12-17-baseline/calls/call-5f977cdb84e5.json) | 84.2 s | Scam | Scam | High | High | Human-Human | Human | Human |  |
@@ -108,7 +111,7 @@ See [results.csv](results.csv) for all predictions and errors.
 | Tamil | [EV-S05](../../.cache/evaluation/2026-12-17-baseline/calls/call-02e08fcc2c2b.json) | 87.0 s | Scam | Scam | High | High | AI-AI |  | AI | Caller voice: HTTP 503 |
 | Tamil | [EV-G01](../../.cache/evaluation/2026-12-17-baseline/calls/call-2263c9d811e8.json) | 68.9 s | Genuine | Genuine | Low | Low | AI-AI | AI | AI |  |
 | Tamil | [EV-G02](../../.cache/evaluation/2026-12-17-baseline/calls/call-3267f9f04eb0.json) | 89.2 s | Genuine | Genuine | Low | Low | AI-AI |  | AI | Caller voice: HTTP 503 |
-| Tamil | [EV-G03](../../.cache/evaluation/2026-12-17-baseline/calls/call-64f9225d9c87.json) | 97.5 s | Genuine |  | Low |  | AI-AI |  |  | Transcription: invalid timing or language |
+| Tamil | [EV-G03](../../.cache/evaluation/2026-12-17-timing-fix-rerun/calls/call-64f9225d9c87.json) | 97.5 s | Genuine | Genuine | Low | Low | AI-AI |  | AI | Caller voice: clip 74.4 s exceeds 60 s |
 | Tamil | [EV-G04](../../.cache/evaluation/2026-12-17-baseline/calls/call-80535ab94319.json) | 82.4 s | Genuine | Genuine | Low | Low | AI-AI |  | AI | Caller voice: HTTP 503 |
 | Tamil | [EV-G05](../../.cache/evaluation/2026-12-17-baseline/calls/call-9fa7c6ce5605.json) | 67.6 s | Genuine | Genuine | Low | Low | AI-AI | AI | AI |  |
 | Telugu | [EV-S01](../../.cache/evaluation/2026-12-17-baseline/calls/call-f161a1647a87.json) | 63.0 s | Scam | Scam | High | High | AI-AI | AI | AI |  |

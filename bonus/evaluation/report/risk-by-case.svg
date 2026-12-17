@@ -70,13 +70,13 @@
 <text x="181" y="289" text-anchor="middle" font-size="13">Correct</text>
 <rect x="247" y="271" width="130" height="27" rx="3" fill="#86b393"/>
 <text x="313" y="289" text-anchor="middle" font-size="13">Correct</text>
-<rect x="379" y="271" width="130" height="27" rx="3" fill="#beadd9"/>
-<text x="445" y="289" text-anchor="middle" font-size="13">Failed</text>
+<rect x="379" y="271" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="445" y="289" text-anchor="middle" font-size="13">Correct</text>
 <rect x="511" y="271" width="130" height="27" rx="3" fill="#86b393"/>
 <text x="577" y="289" text-anchor="middle" font-size="13">Correct</text>
 <text x="105" y="319" text-anchor="end" font-size="13">EV-G04</text>
-<rect x="115" y="300" width="130" height="27" rx="3" fill="#beadd9"/>
-<text x="181" y="318" text-anchor="middle" font-size="13">Failed</text>
+<rect x="115" y="300" width="130" height="27" rx="3" fill="#86b393"/>
+<text x="181" y="318" text-anchor="middle" font-size="13">Correct</text>
 <rect x="247" y="300" width="130" height="27" rx="3" fill="#86b393"/>
 <text x="313" y="318" text-anchor="middle" font-size="13">Correct</text>
 <rect x="379" y="300" width="130" height="27" rx="3" fill="#86b393"/>
