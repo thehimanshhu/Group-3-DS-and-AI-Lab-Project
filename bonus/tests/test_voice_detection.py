@@ -211,12 +211,12 @@ def test_predict_voice_sends_one_combined_file_per_speaker(
 @pytest.mark.parametrize(
     ("duration_ms", "sent_ms", "includes_tail"),
     [
-        (59_999, 59_999, True),
-        (60_000, 55_000, False),
-        (60_001, 55_000, False),
+        (29_999, 29_999, True),
+        (30_000, 25_000, False),
+        (30_001, 25_000, False),
     ],
 )
-def test_predict_voice_trims_combined_speech_at_60_seconds(
+def test_predict_voice_trims_combined_speech_at_30_seconds(
     tmp_path: Path, duration_ms: int, sent_ms: int, includes_tail: bool
 ) -> None:
     source = tmp_path / "source.wav"
@@ -227,11 +227,11 @@ def test_predict_voice_trims_combined_speech_at_60_seconds(
         wav.setframerate(sample_rate)
         # Only the end of the second turn contains a signal.
         wav.writeframes(
-            b"\x00\x00" * (64 * sample_rate) + b"\xe0\x2e" * (6 * sample_rate)
+            b"\x00\x00" * (34 * sample_rate) + b"\xe0\x2e" * (6 * sample_rate)
         )
     clips = [
-        VoiceClip("A", 2_000, 32_000),
-        VoiceClip("A", 38_000, 38_000 + duration_ms - 30_000),
+        VoiceClip("A", 2_000, 17_000),
+        VoiceClip("A", 23_000, 23_000 + duration_ms - 15_000),
     ]
     session = _FakeSession()
 
