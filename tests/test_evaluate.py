@@ -177,6 +177,25 @@ class BatchedScoringTests(unittest.TestCase):
                                                err_msg=f"{pooling}, batch {batch_size}")
 
 
+class ClipBatchTests(unittest.TestCase):
+    def test_clip_score_does_not_depend_on_the_window_batch_size(self):
+        import torch
+
+        from src.evaluate import _score_clip
+        from src.model import build_model
+
+        torch.manual_seed(0)
+        model = build_model({"name": "tiny", "freeze_feature_encoder": True, "freeze_transformer_layers": 0,
+                             "dropout": 0.1, "pooling": "mean"}).eval()
+        rng = np.random.default_rng(2)
+        for seconds in (3.0, 9.0, 21.5):  # one window; a separate middle window; windows split unevenly
+            audio = (0.1 * rng.standard_normal(int(SAMPLE_RATE * seconds))).astype(np.float32)
+            expected = _score_clip(model, audio, SAMPLE_RATE, "cpu", batch_size=64)
+            for batch_size in (1, 3, 4):
+                np.testing.assert_allclose(_score_clip(model, audio, SAMPLE_RATE, "cpu", batch_size=batch_size),
+                                           expected, atol=1e-6, err_msg=f"{seconds} s, batch {batch_size}")
+
+
 class TrimStartTests(unittest.TestCase):
     def test_trim_start_scores_the_clip_without_its_first_second(self):
         import tempfile
