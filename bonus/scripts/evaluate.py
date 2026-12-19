@@ -543,8 +543,7 @@ def main() -> None:
                 notes.append(
                     "Reference assignments need review: " + "; ".join(flagged) + "."
                 )
-            spend = checkpoint(directory / "spend.json")
-            write_report(directory, cases, calls, metadata, spend, notes)
+            write_report(directory, cases, calls, metadata, notes)
             for note in notes:
                 print(note, flush=True)
             print(f"Report: {directory / 'report.md'}", flush=True)

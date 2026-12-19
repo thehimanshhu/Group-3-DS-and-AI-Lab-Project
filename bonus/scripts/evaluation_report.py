@@ -251,7 +251,6 @@ def write_report(
     cases: list["Case"],
     calls: dict[str, dict[str, Any]],
     metadata: dict[str, Any],
-    spend: dict[str, Any],
     notes: list[str],
 ) -> None:
     rows = []
@@ -314,9 +313,6 @@ def write_report(
         f"High on genuine: **{format_count(overall['genuine']['High'], genuine_total)}**; "
         f"Low on scam: **{statuses['Miss']}**; Medium (inconclusive): **{statuses['Inconclusive']}**.",
         f"- Scam calls among High alerts: **{format_count(overall['scam']['High'], high)}**.",
-        f"- Local Sarvam spend reservation: **₹{spend.get('reserved_paise', 0) / 100:.2f}** "
-        f"for {spend.get('transcription_starts', 0)} transcription starts and "
-        f"{spend.get('analysis_attempts', 0)} analysis attempts. This is an estimate, not the provider bill.",
     ]
     lines.extend(f"- {note}" for note in notes)
     lines.extend(
