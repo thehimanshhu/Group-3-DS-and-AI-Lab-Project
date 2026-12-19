@@ -191,8 +191,12 @@ def _prepare_window(
     return wave, mask
 
 
-def _score_clip(model, audio: np.ndarray, sample_rate: int, device, crop_seconds=4.0):
-    """Return (mean sliding-window fake probability, middle-window fake probability)."""
+def _score_clip(model, audio: np.ndarray, sample_rate: int, device, crop_seconds=4.0, batch_size=4):
+    """Return (mean sliding-window fake probability, middle-window fake probability).
+
+    The windows go through the model batch_size at a time, so memory stays flat as clips get longer: all 28
+    windows of a 55 s clip in one batch went over the service's 4 GiB on CPU.
+    """
     import torch
 
     window_size = round(crop_seconds * sample_rate)
@@ -208,12 +212,13 @@ def _score_clip(model, audio: np.ndarray, sample_rate: int, device, crop_seconds
     waves, masks = zip(*(
         _prepare_window(audio, start, window_size) for start in starts
     ))
-    wave_batch = torch.from_numpy(np.stack(waves)).to(device)
-    mask_batch = torch.from_numpy(np.stack(masks)).to(device)
-
+    probs = []
     with torch.inference_mode():
-        logits = model(wave_batch, mask_batch)
-        fake_probs = logits.softmax(dim=1)[:, 1]
+        for first in range(0, len(waves), batch_size):
+            wave_batch = torch.from_numpy(np.stack(waves[first:first + batch_size])).to(device)
+            mask_batch = torch.from_numpy(np.stack(masks[first:first + batch_size])).to(device)
+            probs.append(model(wave_batch, mask_batch).softmax(dim=1)[:, 1])
+    fake_probs = torch.cat(probs)
 
     return (
         fake_probs[:num_sliding_windows].mean().item(),
