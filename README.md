@@ -218,7 +218,7 @@ Independent verification of these steps: [`REPRODUCIBILITY.md`](REPRODUCIBILITY.
 
 | Item | Value |
 | --- | --- |
-| Live service | <https://deepfake-voice-detector-360982786159.asia-south1.run.app> on Google Cloud Run (asia-south1): 2 vCPU, 4 GiB, 0 to 2 containers, scale to zero when idle |
+| Live service | <https://deepfake-voice-detector-360982786159.asia-south1.run.app> on Google Cloud Run (asia-south1): 2 vCPU, 4 GiB, at most 1 container, scale to zero when idle |
 | Local app | `python app/app.py` or `make app` (`http://127.0.0.1:7860`); `uvicorn app.server:app --port 8080` for the whole service; `PORT` to change |
 | Endpoints | `POST /api/predict` and `POST /api/explain` (REST, OpenAPI page at `/docs`), `/gradio_api/call/predict` and `/gradio_api/call/explain` (Gradio), `GET /health`, `POST /telegram/webhook`; see [`docs/api_doc.md`](docs/api_doc.md) |
 | Hugging Face Space | Prepared (`app/build_space.py`) but not used: the free CPU tier does not host Gradio Spaces |

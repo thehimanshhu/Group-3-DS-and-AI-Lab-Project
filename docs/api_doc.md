@@ -243,7 +243,7 @@ The server never logs the token.
 | File size | 20 MB (also the Bot API download limit) |
 | Channels and sample rate | Any; converted to mono 16 kHz |
 | Daily limit | `DAILY_REQUEST_LIMIT` scored clips per container per UTC day (300 on the service), shared by `/api/predict`, the Gradio app and Telegram. Clips rejected for their type or length are not counted; `/health` is not counted |
-| Concurrency | Up to 4 requests per container, at most 2 containers; Gradio calls are queued one at a time per container |
+| Concurrency | Up to 4 requests at a time on 1 container; Gradio calls are queued one at a time |
 | Request timeout | 300 s |
 | Language | Trained and tested on English, Hindi, Tamil and Telugu; other languages are untested |
 

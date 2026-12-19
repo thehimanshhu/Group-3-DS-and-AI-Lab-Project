@@ -64,7 +64,7 @@ The app runs on Google Cloud Run: <https://deepfake-voice-detector-360982786159.
 | --- | --- |
 | Service | Cloud Run, region asia-south1 (Mumbai), public, no API key |
 | Resources | 2 vCPU, 4 GiB memory per container, startup CPU boost |
-| Scaling | 0 to 2 containers, at most 4 requests at a time per container, session affinity; with no traffic the service scales to zero (min-instances 0), so the next request waits for a cold start |
+| Scaling | 0 or 1 container, at most 4 requests at a time, session affinity; one container keeps a web-app upload and its Check request on the same machine; with no traffic the service scales to zero (min-instances 0), so the next request waits for a cold start |
 | Image | `python:3.11-slim`, ffmpeg, CPU build of PyTorch, `requirements-app.txt`; the F-01 checkpoint (1.26 GB) and its config are downloaded from the Hugging Face Hub when the image is built, so a new container reads them from disk |
 | Inputs | wav, mp3, m4a or ogg (or a microphone recording, or a Telegram voice note), 2 to 60 s of decoded audio by default (`MIN_CLIP_SECONDS`, `MAX_CLIP_SECONDS`) |
 | Outputs | Verdict (likely real, uncertain, likely AI-generated), `p_fake`, the decision threshold, the uncertain band, audio length, processing time; a saliency plot on request |
@@ -87,7 +87,7 @@ gcloud builds submit --region asia-south1 --config cloudbuild.yaml \
 # 2. deploy it
 gcloud run deploy deepfake-voice-detector --region asia-south1 \
   --image asia-south1-docker.pkg.dev/<project>/cloud-run-source-deploy/deepfake-voice-detector:latest \
-  --memory 4Gi --cpu 2 --cpu-boost --min-instances 0 --max-instances 2 --concurrency 4 --timeout 300 \
+  --memory 4Gi --cpu 2 --cpu-boost --min-instances 0 --max-instances 1 --concurrency 4 --timeout 300 \
   --session-affinity --allow-unauthenticated --port 8080 \
   --set-env-vars DAILY_REQUEST_LIMIT=300,MIN_CLIP_SECONDS=2,MAX_CLIP_SECONDS=60
 ```
