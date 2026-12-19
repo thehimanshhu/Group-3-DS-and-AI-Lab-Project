@@ -11,19 +11,18 @@ import scripts.analyze as cli
 def analysis_result() -> AnalysisResult:
     return AnalysisResult(
         call_id="cli-test",
-        provider="opencode-go",
-        model="glm-5.3-flash",
+        provider="sarvam",
+        model="sarvam-105b",
         caller_speaker="A",
         recipient_speaker="B",
         llm_risk_level="High",
         risk_level="High",
         reason="The caller requests credentials under pressure.",
         evidence=[],
-        rules={"score": 0, "risk_level": "Low", "matches": []},
     )
 
 
-def test_cli_analyzes_transcript_without_assemblyai_key(
+def test_cli_analyzes_legacy_english_transcript(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     input_path = tmp_path / "transcript.json"
@@ -40,8 +39,7 @@ def test_cli_analyzes_transcript_without_assemblyai_key(
         ).model_dump_json()
     )
     output_path = tmp_path / "analysis.json"
-    monkeypatch.setenv("OPENCODE_API_KEY", "go-secret")
-    monkeypatch.delenv("ASSEMBLYAI_API_KEY", raising=False)
+    monkeypatch.setenv("SARVAM_API_KEY", "sarvam-test-key")
     monkeypatch.setattr(
         sys,
         "argv",
@@ -60,4 +58,4 @@ def test_cli_analyzes_transcript_without_assemblyai_key(
     assert captured["use_cache"] is False
     result = json.loads(output_path.read_text())
     assert result["risk_level"] == "High"
-    assert result["rules"]["risk_level"] == "Low"
+    assert "rules" not in result

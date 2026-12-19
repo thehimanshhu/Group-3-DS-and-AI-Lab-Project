@@ -1,23 +1,26 @@
 import json
-from typing import Any, cast
+import sys
+from typing import Any
 
+import pytest
 import requests
 
-from scam_call_analysis.config import Settings
-from scripts.check_apis import USER_AGENT, check_llm
+from scripts.check_apis import main
 
 
 class FakeResponse:
     status_code = 200
-    text = ""
-
-    def raise_for_status(self) -> None:
-        return None
 
     def json(self) -> dict[str, Any]:
+        result = {
+            "caller_speaker": "A",
+            "recipient_speaker": "B",
+            "risk_level": "Low",
+            "reason": "No verified risk indicators.",
+            "evidence": [],
+        }
         return {
-            "id": "chat-test-id",
-            "choices": [{"message": {"content": json.dumps({"status": "ok"})}}],
+            "choices": [{"message": {"content": json.dumps(result)}}],
         }
 
 
@@ -27,31 +30,41 @@ class FakeSession:
         self.payload: dict[str, Any] = {}
         self.headers: dict[str, str] = {}
 
+    def __enter__(self) -> "FakeSession":
+        return self
+
+    def __exit__(self, *args: Any) -> None:
+        pass
+
     def post(
-        self, url: str, json: dict[str, Any], headers: dict[str, str], timeout: int
+        self,
+        url: str,
+        *,
+        json: dict[str, Any],
+        headers: dict[str, str],
+        timeout: int,
+        allow_redirects: bool,
     ) -> FakeResponse:
         self.url = url
         self.payload = json
         self.headers = headers
         assert timeout > 0
+        assert not allow_redirects
         return FakeResponse()
 
 
-def test_llm_check_uses_go_authentication_session_and_json_schema() -> None:
-    settings = Settings(
-        assemblyai_api_key="assembly-secret",
-        opencode_api_key="go-secret",
-    )
+def test_check_apis_checks_sarvam_using_the_example_transcript(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     session = FakeSession()
+    monkeypatch.setenv("SARVAM_API_KEY", "sarvam-test-key")
+    monkeypatch.setattr(sys, "argv", ["check_apis.py"])
+    monkeypatch.setattr(requests, "Session", lambda: session)
 
-    check_llm(settings, cast(requests.Session, session))
+    main()
 
-    assert session.url == (
-        "https://opencode.ai/inference/go/openai/v1/chat/completions"
-    )
-    assert session.headers["authorization"] == "Bearer go-secret"
-    assert session.headers["user-agent"] == USER_AGENT
-    assert session.headers["x-opencode-session"].startswith("ses_")
-    assert session.payload["model"] == "glm-5.3-flash"
-    assert session.payload["temperature"] == 0
+    assert session.url == "https://api.sarvam.ai/v2/chat/completions"
+    assert session.headers["api-subscription-key"] == "sarvam-test-key"
+    assert session.payload["model"] == "sarvam-105b"
     assert session.payload["response_format"]["json_schema"]["strict"] is True
+    assert capsys.readouterr().out.strip() == "Scam analysis: OK (model=sarvam-105b)"
