@@ -17,6 +17,14 @@ def _patterns(*values: str) -> tuple[re.Pattern[str], ...]:
     return tuple(re.compile(value, re.IGNORECASE) for value in values)
 
 
+_CREDENTIAL = (
+    r"(?:otp|one[- ]time (?:code|passcode|password)|pin|password|cvv|"
+    r"security code|verification code|(?:[0-9]+|six)[- ]digit code|"
+    r"card (?:number|details))\b"
+)
+_DISCLOSE = r"(?:send|share|give|provide|text|forward|disclose)"
+
+
 RULES = {
     Indicator.IMPERSONATION: _Rule(
         _patterns(
@@ -32,11 +40,15 @@ RULES = {
     ),
     Indicator.CREDENTIAL_REQUEST: _Rule(
         _patterns(
-            r"\b(?:otp|one[- ]time (?:passcode|password)|pin|password|cvv|security code|verification code|card (?:number|details))\b",
+            rf"\b(?:read|tell|repeat|{_DISCLOSE})\s+(?:me|us|with me|with us)\s+"
+            rf"(?:(?:your|the|a)\s+)?{_CREDENTIAL}",
+            r"(?:^\s*|[,:]\s*|\b(?:please|can you|could you|would you|you need to|you must)\s+)"
+            rf"{_DISCLOSE}\s+(?:(?:your|the|a)\s+)?{_CREDENTIAL}",
+            rf"\b(?:i|we)\s+(?:need|require)\s+your\s+{_CREDENTIAL}",
         ),
         _patterns(
             r"\b(?:never|will not|won't|do not|don't|does not|doesn't)\s+(?:ask|request|need)",
-            r"\b(?:do not|don't|never)\s+share",
+            r"\b(?:do not|don't|never)\s+(?:read|tell|repeat|send|share|give|provide|text|forward|disclose)\b",
             r"\bno need to (?:provide|share|give)",
         ),
     ),

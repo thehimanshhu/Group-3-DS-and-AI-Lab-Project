@@ -1,7 +1,11 @@
+from concurrent.futures import ThreadPoolExecutor
 import io
 import json
 from pathlib import Path
 import stat
+import subprocess
+from threading import Barrier
+import time
 import wave
 
 import pytest
@@ -14,6 +18,7 @@ import scam_call_analysis.transcription as transcription_module
 from scam_call_analysis.schemas import AnalysisResult, Evidence, Transcript
 
 APP_PATH = Path(app.__file__)
+MIXED_QUOTE = "OTP இப்போ சொல்லுங்க."
 
 
 @pytest.fixture(autouse=True)
@@ -36,15 +41,16 @@ def wav_bytes(duration_seconds: float = 0.25) -> bytes:
 def transcript() -> Transcript:
     return Transcript(
         call_id="app-test",
-        provider="assemblyai",
-        model="assemblyai-stt-3-7",
+        language="ta-IN",
+        provider="sarvam",
+        model="saaras:v4",
         duration_ms=3000,
         turns=[
             {
                 "speaker": "A",
                 "start_ms": 1000,
                 "end_ms": 1900,
-                "text": "Read me the OTP immediately.",
+                "text": f"This is your bank. {MIXED_QUOTE}",
             },
             {
                 "speaker": "B",
@@ -59,8 +65,8 @@ def transcript() -> Transcript:
 def analysis_result() -> AnalysisResult:
     return AnalysisResult(
         call_id="app-test",
-        provider="opencode-go",
-        model="glm-5.3-flash",
+        provider="sarvam",
+        model="sarvam-105b",
         caller_speaker="A",
         recipient_speaker="B",
         llm_risk_level="High",
@@ -72,10 +78,9 @@ def analysis_result() -> AnalysisResult:
                 "speaker": "A",
                 "start_ms": 1000,
                 "end_ms": 1900,
-                "quote": "Read me the OTP immediately.",
+                "quote": MIXED_QUOTE,
             }
         ],
-        rules={"score": 0, "risk_level": "Low", "matches": []},
     )
 
 
@@ -84,12 +89,11 @@ def find_button(at: AppTest, label: str):
 
 
 def mock_successful_pipeline(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ASSEMBLYAI_API_KEY", "assembly-secret")
-    monkeypatch.setenv("OPENCODE_API_KEY", "go-secret")
+    monkeypatch.setenv("SARVAM_API_KEY", "sarvam-test-key")
     monkeypatch.setattr(
         transcription_module,
         "transcribe",
-        lambda audio_path, *, call_id, settings: transcript(),
+        lambda audio_path, *, call_id, duration_ms, settings: transcript(),
     )
     monkeypatch.setattr(
         analysis_module,
@@ -148,16 +152,14 @@ def test_timestamp_and_evidence_helpers() -> None:
     assert app.evidence_turn_keys([evidence]) == {("A", 0, 900)}
 
 
-def test_app_warns_when_api_keys_are_missing(
+def test_app_warns_when_sarvam_key_is_missing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.delenv("ASSEMBLYAI_API_KEY", raising=False)
-    monkeypatch.delenv("OPENCODE_API_KEY", raising=False)
+    monkeypatch.delenv("SARVAM_API_KEY", raising=False)
     at = AppTest.from_file(APP_PATH).run()
 
     assert not at.exception
-    assert "ASSEMBLYAI_API_KEY" in at.warning[0].value
-    assert "OPENCODE_API_KEY" in at.warning[0].value
+    assert "SARVAM_API_KEY" in at.warning[0].value
 
 
 def test_password_matches_requires_exact_nonempty_expected() -> None:
@@ -202,16 +204,24 @@ def test_app_renders_result_and_evidence_playback(
     mock_successful_pipeline(monkeypatch)
 
     at = AppTest.from_file(APP_PATH).run()
+    assert not at.get("audio")
+    assert "Audio and transcript text are sent to Sarvam AI" in at.markdown[-1].value
     at.file_uploader[0].set_value(("app-test.wav", wav_bytes(), "audio/wav"))
     at.run()
+    assert len(at.get("audio")) == 1
     find_button(at, "Analyze Call").click().run()
 
     assert not at.exception
     assert at.session_state["playback_start_ms"] == 0
-    assert find_button(at, "Analyze Call").proto.disabled is True
+    assert all(button.label != "Analyze Call" for button in at.button)
+    assert not find_button(at, "Start Over").disabled
+    assert len(at.get("audio")) == 1
+    assert "Audio and transcript text are sent to Sarvam AI" in at.markdown[-1].value
     markdown = "\n".join(element.value for element in at.markdown)
     assert "Scam risk" in markdown
     assert "The caller requests credentials under pressure." in markdown
+    assert f"This is your bank. {MIXED_QUOTE}" in markdown
+    assert f"“{MIXED_QUOTE}”" in markdown
     assert "transcript-line suspicious" in markdown
     assert ".risk-panel" not in markdown
     delivered_html = "\n".join(element.value for element in at.html)
@@ -226,7 +236,7 @@ def test_app_renders_result_and_evidence_playback(
     assert not at.exception
     assert at.session_state["playback_start_ms"] == 1000
     assert "autoplay_requested" not in at.session_state
-    assert find_button(at, "Analyze Call").proto.disabled is True
+    assert all(button.label != "Analyze Call" for button in at.button)
     upload_directory = Path(".cache/uploads")
     assert not upload_directory.exists() or not any(upload_directory.iterdir())
 
@@ -241,11 +251,17 @@ def test_voice_detection_is_opt_in_and_preserves_results_on_daily_limit(
     )
     voice_transcript = Transcript(
         call_id="app-test",
-        provider="assemblyai",
-        model="test",
+        language="hi-IN",
+        provider="sarvam",
+        model="saaras:v4",
         duration_ms=32_000,
         turns=[
-            {"speaker": "A", "start_ms": 1_000, "end_ms": 5_000, "text": "First"},
+            {
+                "speaker": "A",
+                "start_ms": 1_000,
+                "end_ms": 5_000,
+                "text": "नमस्ते, this is your bank.",
+            },
             {"speaker": "B", "start_ms": 5_000, "end_ms": 6_000, "text": "Short"},
             {
                 "speaker": "B",
@@ -254,7 +270,12 @@ def test_voice_detection_is_opt_in_and_preserves_results_on_daily_limit(
                 "text": "Overlapping",
                 "overlap": True,
             },
-            {"speaker": "A", "start_ms": 12_000, "end_ms": 17_000, "text": "Timeout"},
+            {
+                "speaker": "A",
+                "start_ms": 12_000,
+                "end_ms": 17_000,
+                "text": "OTP बताइए।",
+            },
             {"speaker": "B", "start_ms": 17_000, "end_ms": 22_000, "text": "Uncertain"},
             {"speaker": "A", "start_ms": 22_000, "end_ms": 27_000, "text": "Limited"},
             {"speaker": "B", "start_ms": 27_000, "end_ms": 32_000, "text": "Not sent"},
@@ -265,20 +286,19 @@ def test_voice_detection_is_opt_in_and_preserves_results_on_daily_limit(
     )
 
     durations = []
+    names = []
 
     def post(session, url, *, files, timeout, allow_redirects):
         assert url == "https://detector.test/api/predict"
         assert set(files) == {"file"}
         name, audio, mime = files["file"]
-        assert (name, mime) == ("clip.wav", "audio/wav")
+        names.append(name)
+        assert mime == "audio/wav"
         with wave.open(io.BytesIO(audio), "rb") as wav:
             durations.append(wav.getnframes() / wav.getframerate())
-        if len(durations) == 2:
-            raise requests.Timeout
         response = requests.Response()
-        response.status_code = 429 if len(durations) == 4 else 200
-        verdict = "likely AI-generated" if len(durations) == 1 else "uncertain"
-        response._content = json.dumps({"verdict": verdict}).encode()
+        response.status_code = 429 if len(durations) == 2 else 200
+        response._content = json.dumps({"verdict": "likely AI-generated"}).encode()
         return response
 
     monkeypatch.setattr(requests.Session, "post", post)
@@ -290,24 +310,29 @@ def test_voice_detection_is_opt_in_and_preserves_results_on_daily_limit(
 
     at.button(key="check_voices").click().run(timeout=10)
     assert not at.exception
-    assert durations == [4, 5, 5, 5]
+    # Speaker A: 4s + 5s + 5s. Speaker B: 1s + 5s + 5s (short turn included,
+    # overlapping turn excluded). One combined POST per speaker, in order.
+    assert durations == [14, 11]
+    assert names == ["speaker_A.wav", "speaker_B.wav"]
     assert at.button(key="check_voices").disabled
     assert any("daily limit" in warning.value for warning in at.warning)
     cards = [element.value for element in at.markdown]
-    for timestamp, verdict in [
-        ("00:01–00:05 · Speaker A", "Likely AI-generated"),
-        ("00:05–00:06 · Speaker B", "Not analyzed · under 4 seconds"),
-        ("00:07–00:12 · Speaker B", "Not analyzed · overlapping speech"),
-        ("00:12–00:17 · Speaker A", "Unavailable"),
-        ("00:17–00:22 · Speaker B", "Uncertain"),
-        ("00:27–00:32 · Speaker B", "Not analyzed"),
-    ]:
-        assert any(timestamp in card and verdict in card for card in cards)
+    assert any("AI Detection" in card for card in cards)
+    speaker_a = next(
+        card for card in cards if "Speaker A · 3 segments · 00:14 total" in card
+    )
+    assert "Likely AI-Generated" in speaker_a
+    assert 'class="transcript-line suspicious"' in speaker_a
+    speaker_b = next(
+        card for card in cards if "Speaker B · 3 segments · 00:11 total" in card
+    )
+    assert "Not analyzed" in speaker_b
+    assert 'class="transcript-line"' in speaker_b
     assert any("Scam risk" in card for card in cards)
 
     find_button(at, "00:01 · Speaker A").click().run()
-    assert durations == [4, 5, 5, 5]
-    assert any("Likely AI-generated" in element.value for element in at.markdown)
+    assert durations == [14, 11]
+    assert any("Likely AI-Generated" in element.value for element in at.markdown)
 
     if replace_upload:
         at.file_uploader[0].set_value(("new.wav", wav_bytes(32), "audio/wav"))
@@ -318,7 +343,7 @@ def test_voice_detection_is_opt_in_and_preserves_results_on_daily_limit(
     assert "voice_detection_daily_limit" not in at.session_state
     find_button(at, "Analyze Call").click().run()
     assert not at.button(key="check_voices").disabled
-    assert durations == [4, 5, 5, 5]
+    assert durations == [14, 11]
 
 
 def test_analyze_button_reenabled_after_start_over(
@@ -333,13 +358,38 @@ def test_analyze_button_reenabled_after_start_over(
 
     find_button(at, "Analyze Call").click().run()
     assert not at.exception
-    assert find_button(at, "Analyze Call").proto.disabled is True
+    assert all(button.label != "Analyze Call" for button in at.button)
 
     find_button(at, "Start Over").click().run()
 
     assert not at.exception
     assert find_button(at, "Analyze Call").proto.disabled is False
     assert at.session_state.get("analysis_result") is None
+
+
+def test_overlapping_reruns_share_one_analysis_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mock_successful_pipeline(monkeypatch)
+    calls = []
+    expected = transcript(), analysis_result()
+
+    def slow_pipeline(audio, file_name, settings):
+        calls.append(file_name)
+        time.sleep(0.05)
+        return expected
+
+    monkeypatch.setattr(app, "analyze_upload", slow_pipeline)
+    request = app.AnalysisRequest(("app-test.wav", "file-id"))
+    start = Barrier(2, timeout=2)
+
+    def run_request(_: int):
+        start.wait()
+        return request.run(b"audio", "app-test.wav")
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        assert list(executor.map(run_request, range(2))) == [expected, expected]
+    assert calls == ["app-test.wav"]
 
 
 def test_analyze_button_reenabled_after_new_upload(
@@ -351,7 +401,7 @@ def test_analyze_button_reenabled_after_new_upload(
     at.file_uploader[0].set_value(("app-test.wav", wav_bytes(), "audio/wav"))
     at.run()
     find_button(at, "Analyze Call").click().run()
-    assert find_button(at, "Analyze Call").proto.disabled is True
+    assert find_button(at, "Start Over")
 
     at.file_uploader[0].set_value(("app-test-2.wav", wav_bytes(), "audio/wav"))
     at.run()
@@ -364,12 +414,11 @@ def test_analyze_button_reenabled_after_new_upload(
 def test_analyze_button_reenabled_after_analysis_failure(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("ASSEMBLYAI_API_KEY", "assembly-secret")
-    monkeypatch.setenv("OPENCODE_API_KEY", "go-secret")
+    monkeypatch.setenv("SARVAM_API_KEY", "sarvam-test-key")
     monkeypatch.setattr(
         transcription_module,
         "transcribe",
-        lambda audio_path, *, call_id, settings: transcript(),
+        lambda audio_path, *, call_id, duration_ms, settings: transcript(),
     )
 
     def fail_analysis(source_transcript, *, settings):
@@ -391,8 +440,7 @@ def test_analyze_button_reenabled_after_analysis_failure(
 def test_app_rejects_upload_longer_than_five_minutes(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("ASSEMBLYAI_API_KEY", "assembly-secret")
-    monkeypatch.setenv("OPENCODE_API_KEY", "go-secret")
+    monkeypatch.setenv("SARVAM_API_KEY", "sarvam-test-key")
 
     def fail_if_called(*args: object, **kwargs: object) -> None:
         raise AssertionError(
@@ -416,14 +464,14 @@ def test_probe_duration_reports_missing_ffmpeg_and_timeouts(
     def raise_missing_ffprobe(*args: object, **kwargs: object) -> None:
         raise FileNotFoundError("ffprobe")
 
-    monkeypatch.setattr(app.subprocess, "run", raise_missing_ffprobe)
+    monkeypatch.setattr(subprocess, "run", raise_missing_ffprobe)
     with pytest.raises(RuntimeError, match="FFmpeg/ffprobe is required"):
         app.probe_duration_seconds(Path("call.wav"))
 
     def raise_timeout(*args: object, **kwargs: object) -> None:
-        raise app.subprocess.TimeoutExpired("ffprobe", 10)
+        raise subprocess.TimeoutExpired("ffprobe", 10)
 
-    monkeypatch.setattr(app.subprocess, "run", raise_timeout)
+    monkeypatch.setattr(subprocess, "run", raise_timeout)
     with pytest.raises(RuntimeError, match="Could not read the uploaded audio"):
         app.probe_duration_seconds(Path("call.wav"))
 

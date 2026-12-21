@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="875" height="141" viewBox="0 0 875 141" role="img" aria-label="Voice verdicts by known source · count"><rect width="875" height="141" fill="white"/><g fill="#18212a" font-family="sans-serif"><text x="20" y="28" text-anchor="start" font-size="18">Voice verdicts by known source · count</text><text x="189" y="59" text-anchor="middle" font-size="13">Likely AI-Generated</text>
+<text x="337" y="59" text-anchor="middle" font-size="13">Likely Real</text>
+<text x="485" y="59" text-anchor="middle" font-size="13">Uncertain</text>
+<text x="633" y="59" text-anchor="middle" font-size="13">No verdict</text>
+<text x="781" y="59" text-anchor="middle" font-size="13">Unscored role</text>
+<text x="105" y="87" text-anchor="end" font-size="13">AI</text>
+<rect x="115" y="68" width="146" height="27" rx="3" fill="#a9cbb7"/>
+<text x="189" y="86" text-anchor="middle" font-size="13">48</text>
+<rect x="263" y="68" width="146" height="27" rx="3" fill="#f1f2f4"/>
+<text x="337" y="86" text-anchor="middle" font-size="13">0</text>
+<rect x="411" y="68" width="146" height="27" rx="3" fill="#a9cbb7"/>
+<text x="485" y="86" text-anchor="middle" font-size="13">2</text>
+<rect x="559" y="68" width="146" height="27" rx="3" fill="#f1f2f4"/>
+<text x="633" y="86" text-anchor="middle" font-size="13">0</text>
+<rect x="707" y="68" width="146" height="27" rx="3" fill="#f1f2f4"/>
+<text x="781" y="86" text-anchor="middle" font-size="13">0</text>
+<text x="105" y="116" text-anchor="end" font-size="13">Human</text>
+<rect x="115" y="97" width="146" height="27" rx="3" fill="#a9cbb7"/>
+<text x="189" y="115" text-anchor="middle" font-size="13">6</text>
+<rect x="263" y="97" width="146" height="27" rx="3" fill="#a9cbb7"/>
+<text x="337" y="115" text-anchor="middle" font-size="13">24</text>
+<rect x="411" y="97" width="146" height="27" rx="3" fill="#f1f2f4"/>
+<text x="485" y="115" text-anchor="middle" font-size="13">0</text>
+<rect x="559" y="97" width="146" height="27" rx="3" fill="#f1f2f4"/>
+<text x="633" y="115" text-anchor="middle" font-size="13">0</text>
+<rect x="707" y="97" width="146" height="27" rx="3" fill="#f1f2f4"/>
+<text x="781" y="115" text-anchor="middle" font-size="13">0</text></g></svg>
