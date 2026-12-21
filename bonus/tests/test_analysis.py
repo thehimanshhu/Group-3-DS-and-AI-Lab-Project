@@ -15,7 +15,6 @@ class FakeResponse:
     def __init__(self, payload: dict[str, Any], status_code: int = 200) -> None:
         self.payload = payload
         self.status_code = status_code
-        self.text = str(payload)
 
     def json(self) -> dict[str, Any]:
         return self.payload
@@ -35,7 +34,7 @@ class FakeSession:
 
 
 def settings() -> Settings:
-    return Settings(assemblyai_api_key="", opencode_api_key="go-secret")
+    return Settings(sarvam_api_key="sarvam-test-key")
 
 
 def transcript() -> Transcript:
@@ -103,33 +102,66 @@ def completion(content: dict[str, Any] | str, status_code: int = 200) -> FakeRes
     )
 
 
-def test_analysis_verifies_quotes_and_applies_medium_floor(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize(
+    ("language", "greeting", "quote", "reply"),
+    [
+        (
+            "en-IN",
+            "This is your bank.",
+            "Read me the OTP immediately.",
+            "Why do you need it?",
+        ),
+        (
+            "hi-IN",
+            "मैं आपके बैंक से बोल रहा हूँ।",
+            "OTP अभी बताइए।",
+            "आपको इसकी ज़रूरत क्यों है?",
+        ),
+        (
+            "ta-IN",
+            "உங்கள் வங்கியிலிருந்து பேசுகிறேன்.",
+            "OTP இப்போ சொல்லுங்க.",
+            "அது உங்களுக்கு எதற்கு?",
+        ),
+        (
+            "te-IN",
+            "మీ బ్యాంకు నుంచి మాట్లాడుతున్నాను.",
+            "OTP ఇప్పుడు చెప్పండి.",
+            "అది మీకు ఎందుకు కావాలి?",
+        ),
+    ],
+    ids=["english", "hindi", "tamil", "telugu"],
+)
+def test_analysis_verifies_scam_evidence_in_each_supported_language(
+    language: str, greeting: str, quote: str, reply: str
 ) -> None:
-    session = FakeSession([completion(llm_content())])
-    monkeypatch.setattr("scam_call_analysis.analysis.time.sleep", lambda _: None)
+    source = transcript()
+    source.language = language
+    source.turns[0].text = f"{greeting} {quote}"
+    source.turns[1].text = reply
+    content = llm_content()
+    content.update(risk_level="High", reason="The caller requests an OTP.")
+    content["evidence"][0]["quote"] = quote
+    session = FakeSession([completion(content)])
 
-    result = analyze(
-        transcript(), settings=settings(), use_cache=False, session=session
-    )
+    result = analyze(source, settings=settings(), use_cache=False, session=session)
 
-    assert result.llm_risk_level == RiskLevel.LOW
-    assert result.risk_level == RiskLevel.MEDIUM
-    assert "Raised to Medium" in result.reason
-    assert len(result.evidence) == 2
-    assert {item.indicator for item in result.evidence} == {
-        Indicator.CREDENTIAL_REQUEST,
-        Indicator.URGENCY_THREATS_OR_PRESSURE,
-    }
+    assert result.provider == "sarvam"
+    assert result.risk_level == RiskLevel.HIGH
+    assert [(item.indicator, item.quote) for item in result.evidence] == [
+        (Indicator.CREDENTIAL_REQUEST, quote)
+    ]
     assert len(result.warnings) == 1
     assert len(session.calls) == 1
+    assert session.calls[0]["url"] == "https://api.sarvam.ai/v2/chat/completions"
     payload = session.calls[0]["json"]
-    assert payload["temperature"] == 0
+    assert payload["model"] == "sarvam-105b"
+    assert quote in payload["messages"][1]["content"]
     assert payload["response_format"]["json_schema"]["strict"] is True
-    assert session.calls[0]["headers"]["authorization"] == "Bearer go-secret"
+    assert session.calls[0]["headers"]["api-subscription-key"] == "sarvam-test-key"
 
 
-def test_medium_floor_adds_rule_evidence_when_llm_has_none() -> None:
+def test_english_keywords_do_not_raise_low_risk_or_add_evidence() -> None:
     content = llm_content()
     content["evidence"] = []
     session = FakeSession([completion(content)])
@@ -138,12 +170,65 @@ def test_medium_floor_adds_rule_evidence_when_llm_has_none() -> None:
         transcript(), settings=settings(), use_cache=False, session=session
     )
 
+    assert result.risk_level == RiskLevel.LOW
+    assert result.evidence == []
+    assert "rules" not in result.model_dump()
+
+
+@pytest.mark.parametrize(
+    ("language", "caller_text", "reply"),
+    [
+        (
+            "en-IN",
+            "Open the bank app right now and enter your PIN on your own screen.",
+            "Okay, I'll do that.",
+        ),
+        ("en-IN", "I'll send the OTP to your phone right now.", "Okay, I see it."),
+        ("hi-IN", "हम आपसे कभी OTP नहीं माँगते।", "ठीक है, समझ गई।"),
+        (
+            "ta-IN",
+            "நாங்கள் உங்களிடம் ஒருபோதும் OTP கேட்க மாட்டோம்.",
+            "சரி, புரிகிறது.",
+        ),
+        (
+            "te-IN",
+            "మేము మిమ్మల్ని ఎప్పుడూ OTP అడగము.",
+            "సరే, అర్థమైంది.",
+        ),
+    ],
+    ids=["english-pin", "english-otp", "hindi", "tamil", "telugu"],
+)
+def test_safe_credential_mentions_do_not_raise_low_risk(
+    language: str, caller_text: str, reply: str
+) -> None:
+    source = transcript()
+    source.language = language
+    source.turns[0].text = caller_text
+    source.turns[1].text = reply
+    content = llm_content()
+    content.update(evidence=[], reason="The caller did not request disclosure.")
+    session = FakeSession([completion(content)])
+
+    result = analyze(source, settings=settings(), use_cache=False, session=session)
+
+    assert result.risk_level == RiskLevel.LOW
+    assert result.evidence == []
+
+
+def test_high_risk_without_verified_evidence_is_inconclusive() -> None:
+    source = transcript()
+    source.turns[0].text = "Your delivery is at the door."
+    content = llm_content()
+    content.update(risk_level="High", reason="The caller requested an OTP.")
+    session = FakeSession([completion(content)])
+
+    result = analyze(source, settings=settings(), use_cache=False, session=session)
+
+    assert result.llm_risk_level == RiskLevel.HIGH
     assert result.risk_level == RiskLevel.MEDIUM
-    assert len(result.evidence) == 2
-    assert {item.indicator for item in result.evidence} == {
-        Indicator.CREDENTIAL_REQUEST,
-        Indicator.URGENCY_THREATS_OR_PRESSURE,
-    }
+    assert "no evidence could be verified" in result.reason
+    assert result.evidence == []
+    assert result.warnings
 
 
 def test_successful_analysis_is_cached(

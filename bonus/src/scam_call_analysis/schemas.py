@@ -62,7 +62,8 @@ class SpeakerTurn(TimestampedSegment):
 class Transcript(SchemaModel):
     schema_version: Literal["1.0"] = "1.0"
     call_id: str = Field(min_length=1)
-    language: Literal["en"] = "en"
+    # Predominant language for mixed transcripts; older exports default to English.
+    language: str | None = Field(default="en", min_length=1)
     provider: str = Field(min_length=1)
     model: str = Field(min_length=1)
     duration_ms: int = Field(gt=0)
@@ -81,7 +82,7 @@ class LLMAnalysis(SchemaModel):
     recipient_speaker: str = Field(min_length=1)
     risk_level: RiskLevel
     reason: str = Field(min_length=1)
-    evidence: list[Evidence] = Field(default_factory=list)
+    evidence: list[Evidence]
 
 
 class AnalysisResult(SchemaModel):
@@ -95,7 +96,10 @@ class AnalysisResult(SchemaModel):
     risk_level: RiskLevel
     reason: str = Field(min_length=1)
     evidence: list[Evidence] = Field(default_factory=list)
-    rules: RuleAssessment
+    # Accept rule data in version 1.0 exports without emitting it in new results.
+    rules: RuleAssessment | None = Field(
+        default=None, exclude_if=lambda assessment: assessment is None
+    )
     warnings: list[str] = Field(default_factory=list)
 
 
